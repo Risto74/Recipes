@@ -1014,12 +1014,140 @@
       }).join('') + '</div>';
   }
 
+  /* ---------- steps editor (cards) ---------- */
+
+  function unglueSteps(list) {
+    var out = [];
+    (list || []).forEach(function (l) {
+      var t = String(l);
+      if (t.charAt(0) === '#' || !/\S\s*STEP\s*\d+\s*:/.test(t)) { out.push(l); return; }
+      t.split(/\s*STEP\s*\d+\s*:\s*/).map(function (p) { return p.trim(); }).filter(Boolean).forEach(function (p) { out.push(p); });
+    });
+    return out;
+  }
+
+  function parseStepLines(str) {
+    return String(str || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      return l.charAt(0) === '#' ? { h: true, t: l.replace(/^#+\s*/, '') } : { h: false, t: l };
+    });
+  }
+
+  function stepItems(d) {
+    if (!d.items) { d.items = parseStepLines(d.steps); }
+    return d.items;
+  }
+
+  function syncSteps(d) {
+    d.steps = stepItems(d).filter(function (x) { return x.t.trim(); }).map(function (x) { return x.h ? '# ' + x.t.trim() : x.t.trim(); }).join('\n');
+  }
+
+  function growBox(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+
+  function afterStepsRender() {
+    var boxes = document.querySelectorAll('.sbox');
+    for (var i = 0; i < boxes.length; i++) { growBox(boxes[i]); }
+    var d = ui.draft;
+    if (d && d.focusStep != null) {
+      var el = document.querySelector('[data-sf="' + d.focusStep + '"]');
+      d.focusStep = null;
+      if (el) { el.focus(); try { el.setSelectionRange(0, 0); } catch (e) { /* ignore */ } }
+    }
+  }
+
+  function stepsHtml(d) {
+    var L = stepItems(d);
+    var num = 0;
+    var joined = 0;
+    L.forEach(function (x) { if (!x.h) { joined += (x.t.match(/STEP\s*\d+\s*:/g) || []).length; } });
+    var count = L.filter(function (x) { return !x.h; }).length;
+    var out = '<div class="rowlab"><div class="lab">Steps</div><span class="note" style="margin:0">' + count + (count === 1 ? ' step' : ' steps') + '</span></div>' +
+      '<p class="note" style="margin-top:0">Press Enter inside a step to split it there. Pasting several lines makes several steps. Use the three dots on a step to add a step above or below it.</p>';
+    if (joined > 0) {
+      out += '<div class="sjoin"><div><b>' + joined + (joined === 1 ? ' step looks' : ' steps look') + ' joined together.</b> The text has markers like "STEP 2:" in the middle of a step.</div>' +
+        '<button type="button" class="btn primary" data-act="s-split">Split at STEP markers</button></div>';
+    } else if (d.stepMsg) {
+      out += '<div class="sok"><span><b>' + esc(d.stepMsg) + '</b> Check them, then save.</span><button type="button" class="btn" data-act="s-undo">Undo</button></div>';
+    }
+    L.forEach(function (x, n) {
+      if (!x.h) { num++; }
+      var nx = L[n + 1];
+      var label = x.h ? 'Heading' : 'Step ' + num;
+      out += '<div class="scard' + (x.h ? ' hd' : '') + '"><div class="schead"><span class="snum">' + (x.h ? 'H' : num) + '</span><span class="slabel">' + label + '</span>' +
+        '<button type="button" class="rowx" data-act="s-up" data-n="' + n + '" aria-label="Move up"' + (n === 0 ? ' disabled' : '') + '>\u25B2</button>' +
+        '<button type="button" class="rowx" data-act="s-down" data-n="' + n + '" aria-label="Move down"' + (n === L.length - 1 ? ' disabled' : '') + '>\u25BC</button>' +
+        '<button type="button" class="rowx" data-act="s-menu" data-n="' + n + '" aria-label="Actions for ' + label + '" aria-haspopup="menu" aria-expanded="' + (d.smenu === n) + '">\u22EE</button></div>' +
+        '<textarea class="inp sbox" rows="2" data-sf="' + n + '" aria-label="' + label + ' text" placeholder="' + (x.h ? 'Heading, like For the sauce' : 'Type the step') + '">' + esc(x.t) + '</textarea>';
+      if (d.smenu === n) {
+        out += '<div class="smback" data-act="s-menu-close"></div><div class="smenu" role="menu">' +
+          '<button type="button" role="menuitem" data-act="s-add-above" data-n="' + n + '">Add step above</button>' +
+          '<button type="button" role="menuitem" data-act="s-add-below" data-n="' + n + '">Add step below</button>' +
+          '<button type="button" role="menuitem" data-act="s-join" data-n="' + n + '"' + ((x.h || !nx || nx.h) ? ' disabled' : '') + '>Join with next step</button>' +
+          '<button type="button" role="menuitem" data-act="s-head" data-n="' + n + '">' + (x.h ? 'Make step' : 'Make heading') + '</button>' +
+          '<button type="button" role="menuitem" class="dtxt" data-act="s-del" data-n="' + n + '">Delete</button></div>';
+      }
+      out += '</div>';
+    });
+    return out + '<div class="actions"><button type="button" class="btn" data-act="s-addend">+ Step</button><button type="button" class="btn" data-act="s-addhead">+ Heading</button></div>';
+  }
+
+  function stepTyped(n, t) {
+    var d = ui.draft;
+    var L = stepItems(d);
+    if (!L[n]) { return; }
+    var v = t.value;
+    if (v.indexOf('\n') < 0) { L[n].t = v; syncSteps(d); growBox(t); return; }
+    if (L[n].h) { L[n].t = v.replace(/\s*\n+\s*/g, ' '); syncSteps(d); rerender(); return; }
+    var parts = v.split('\n').map(function (p) { return p.trim(); });
+    parts = parts.filter(function (p, i) { return p !== '' || i === parts.length - 1; });
+    if (!parts.length) { parts = ['']; }
+    L.splice.apply(L, [n, 1].concat(parts.map(function (p) { return { h: false, t: p }; })));
+    d.focusStep = parts.length > 1 ? n + 1 : n;
+    d.stepMsg = '';
+    syncSteps(d);
+    rerender();
+  }
+
+  function stepAction(act, n) {
+    var d = ui.draft;
+    if (!d) { return false; }
+    var L = stepItems(d);
+    var keep = false;
+    d.smenu = null;
+    if (act === 's-menu') { d.smenu = n; keep = true; }
+    else if (act === 's-menu-close') { /* closed above */ }
+    else if (act === 's-up' && n > 0) { var a = L[n - 1]; L[n - 1] = L[n]; L[n] = a; }
+    else if (act === 's-down' && n < L.length - 1) { var b = L[n + 1]; L[n + 1] = L[n]; L[n] = b; }
+    else if (act === 's-add-above') { L.splice(n, 0, { h: false, t: '' }); d.focusStep = n; }
+    else if (act === 's-add-below') { L.splice(n + 1, 0, { h: false, t: '' }); d.focusStep = n + 1; }
+    else if (act === 's-join') { if (L[n + 1] && !L[n].h && !L[n + 1].h) { L[n].t = (L[n].t + ' ' + L[n + 1].t).trim(); L.splice(n + 1, 1); } }
+    else if (act === 's-head') { L[n].h = !L[n].h; }
+    else if (act === 's-del') { L.splice(n, 1); }
+    else if (act === 's-addend') { L.push({ h: false, t: '' }); d.focusStep = L.length - 1; }
+    else if (act === 's-addhead') { L.push({ h: true, t: '' }); d.focusStep = L.length - 1; }
+    else if (act === 's-split') {
+      d.stepUndo = L.map(function (x) { return { h: x.h, t: x.t }; });
+      var out = [];
+      L.forEach(function (x) {
+        if (x.h) { out.push(x); return; }
+        x.t.split(/\s*STEP\s*\d+\s*:\s*/).map(function (p) { return p.trim(); }).filter(Boolean).forEach(function (p) { out.push({ h: false, t: p }); });
+      });
+      d.items = out;
+      d.stepMsg = 'Split into ' + out.filter(function (x) { return !x.h; }).length + ' steps.';
+      syncSteps(d);
+      return true;
+    }
+    else if (act === 's-undo') { if (d.stepUndo) { d.items = d.stepUndo; d.stepUndo = null; } }
+    if (act !== 's-menu' && act !== 's-menu-close') { d.stepMsg = ''; }
+    syncSteps(d);
+    return true;
+  }
+
   function draftHtml(mode) {
     var d = ui.draft;
     var missing = d.ingr.some(function (i) { return i.missing; });
     var left;
     if (mode === 'edit' && !d.original) {
-      left = '<section class="panel"><h2>Tips</h2><p class="note">Use the headings to split ingredients and steps into groups, like "For the sauce". Start a step line with # to make it a heading. Times in a step, like "bake 25 minutes", become timers in cooking mode.</p></section>';
+      left = '<section class="panel"><h2>Tips</h2><p class="note">Use the headings to split ingredients and steps into groups, like "For the sauce". Each step is its own card, and you can turn a step into a heading from its three dots. Times in a step, like "bake 25 minutes", become timers in cooking mode.</p></section>';
     } else {
       left = '<section class="panel"><h2>' + (d.shots ? 'What was read from the screenshots' : (d.src ? 'What was read from the link' : 'What you pasted')) + '</h2><p class="note">Kept with the recipe.</p>' +
         (d.shots && d.unclear && d.unclear.length ? '<p class="note warn">Could not read clearly: ' + esc(d.unclear.join('; ')) + '. Check the amounts and steps against your screenshots.</p>' : '') +
@@ -1060,7 +1188,7 @@
       '<div class="lab">Type, cuisine and tags</div>' + pickRow('d', '') +
       ingHead + rows + ingAdd +
       (missing ? '<div class="warnnote">Some amounts were not found in your text. Please fill them in, or leave them blank.</div>' : '') +
-      '<div class="lab">Steps (one per line. Start a line with # for a heading.)</div><textarea class="stepsbox" aria-label="Steps" data-field="steps">' + esc(d.steps) + '</textarea>' +
+      stepsHtml(d) +
       '<div class="actions"><a class="btn" href="' + (mode === 'edit' ? '#/recipe/' + esc(ui.editId) : '#/') + '" data-act="i-cancel">Cancel</a>' +
       '<button class="btn primary" data-act="i-save">Save recipe</button></div></section></div>';
   }
@@ -1241,6 +1369,7 @@
     document.getElementById('app').innerHTML = view(nr);
     if (nr.name === 'cook' && byId(nr.id)) { wakeOn(); paintTimer(); }
     window.scrollTo(0, 0);
+    afterStepsRender();
   }
 
   function rerender() {
@@ -1248,6 +1377,7 @@
     document.getElementById('app').innerHTML = view(cur);
     if (cur.name === 'cook' && byId(cur.id)) { paintTimer(); }
     window.scrollTo(0, y);
+    afterStepsRender();
   }
 
   /* ---------- drafts (import review and edit) ---------- */
@@ -1267,7 +1397,7 @@
     return {
       original: text, title: p.title, servings: p.servings, cook: p.minutes || '', cat: [], cuisine: '', tags: '',
       ingr: p.ing.map(function (i) { return i.h != null ? { h: i.h } : rowFromIng(i); }),
-      steps: p.steps.join('\n')
+      steps: unglueSteps(p.steps).join('\n')
     };
   }
 
@@ -1291,7 +1421,7 @@
     });
     return {
       original: orig, title: rec.title || '', servings: rec.servings || 4, cook: rec.minutes || '', cat: known.length ? known : cats, cuisine: rec.cuisine || '', tags: '',
-      ingr: ing, steps: (rec.steps || []).join('\n'), src: source, img: img
+      ingr: ing, steps: unglueSteps(rec.steps || []).join('\n'), src: source, img: img
     };
   }
 
@@ -1774,6 +1904,11 @@
       if (el.className.indexOf('modal') >= 0 && t !== el) { return; }
       ui.modal = null; rerender(); return;
     }
+    if (/^s-/.test(act) && ui.draft) {
+      var sn = parseInt(el.getAttribute('data-n'), 10);
+      if (stepAction(act, isNaN(sn) ? -1 : sn)) { rerender(); }
+      return;
+    }
     if (act === 'lib-view') { ui.libView = id === 'grid' ? 'grid' : 'list'; try { localStorage.setItem(LIBV_KEY, ui.libView); } catch (e) { /* ignore */ } rerender(); return; }
     if (act === 'fchip') {
       var fk2 = el.getAttribute('data-k');
@@ -2014,6 +2149,8 @@
 
   document.addEventListener('input', function (ev) {
     var t = ev.target;
+    var sfn = t.getAttribute && t.getAttribute('data-sf');
+    if (sfn != null && sfn !== '' && ui.draft) { stepTyped(+sfn, t); return; }
     if (t.id === 'q') {
       ui.q = t.value;
       var g = document.getElementById('grid');

@@ -459,3 +459,25 @@ ul.flags{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap
   .nav{padding-bottom:20px}
   .detail .photobar{order:1}
 }
+
+/* ===== Steps editor cards ===== */
+.sjoin{border-left:4px solid var(--amber);background:var(--amber-soft);color:var(--amber-ink);border-radius:0 14px 14px 0;padding:12px 14px;display:flex;flex-direction:column;gap:10px;margin-top:10px;font-size:14px;line-height:1.4;align-items:flex-start}
+.sok{border-left:4px solid #4E7D3A;background:#E3F1DD;color:#2D5A1E;border-radius:0 14px 14px 0;padding:6px 6px 6px 14px;display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px}
+.sok span{flex:1}
+.scard{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:8px 10px 12px 12px;margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.scard.hd{background:#DCE5E8}
+.schead{display:flex;align-items:center;gap:8px}
+.snum{width:32px;height:32px;flex:none;border-radius:16px;background:var(--primary-soft);color:var(--primary);font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.scard.hd .snum{border-radius:10px;background:#2F5560;color:#fff}
+.slabel{flex:1;font-size:13px;font-weight:700;color:var(--ink2);text-transform:uppercase;letter-spacing:.05em}
+.schead .rowx{width:44px;height:44px;font-size:18px;display:flex;align-items:center;justify-content:center}
+.schead .rowx:disabled{opacity:.35}
+.sbox{width:100%;height:auto;min-height:76px;padding:12px;line-height:1.5;resize:none;overflow:hidden;font-size:15px;border-color:#7A8F99}
+.scard.hd .sbox{min-height:48px;font-weight:700}
+.smback{position:fixed;inset:0;z-index:6;background:transparent}
+.smenu{position:absolute;right:10px;top:54px;z-index:7;min-width:230px;background:#fff;border:1px solid var(--line2);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:6px;display:flex;flex-direction:column}
+.smenu button{height:48px;border:0;background:transparent;text-align:left;padding:0 14px;border-radius:10px;font-size:15px;color:var(--ink)}
+.smenu button:disabled{opacity:.4}
+.smenu button.dtxt{color:#A33}
+.scard+.actions,.sok+.scard,.sjoin+.scard{margin-top:10px}
+.stepsbox{display:none}
