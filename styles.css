@@ -481,3 +481,43 @@ ul.flags{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap
 .smenu button.dtxt{color:#A33}
 .scard+.actions,.sok+.scard,.sjoin+.scard{margin-top:10px}
 .stepsbox{display:none}
+
+/* ===== Phone: Plan, Import, Rules, Settings (Look C) ===== */
+@media (max-width:860px){
+  .main>.top:not(.stick):not(.libtop){background:#2F5560;margin:-18px -16px 14px;padding:14px 16px;gap:10px;flex-wrap:wrap;align-items:center}
+  .main>.top:not(.stick):not(.libtop) h1{color:#fff;font-size:26px;white-space:normal}
+  .main>.top:not(.stick):not(.libtop) .sp{display:none}
+  .main>.top:not(.stick):not(.libtop) .tabs{order:3;flex:1 1 100%;background:#DCE5E8;border-radius:14px;padding:3px;gap:2px}
+  .main>.top:not(.stick):not(.libtop) .tabs button{flex:1;padding:0 6px;height:44px;border-radius:11px;color:var(--ink2);font-size:14px;font-weight:700}
+  .main>.top:not(.stick):not(.libtop) .tabs button.on{background:#fff;color:#2F5560}
+  .weeknav{margin-left:auto;gap:6px}
+  .weeknav b{color:#fff;min-width:0;font-size:14px}
+  .weeknav .btn{background:#3F6A76;border-color:transparent;color:#fff}
+
+  .kpis{grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+  .kpi{padding:10px 12px;border-radius:14px}
+  .kpi .v{font-size:20px}
+  .kpi:last-child{grid-column:1/-1}
+  .week{gap:10px}
+  .day{align-items:center}
+  .day .dl{width:54px;font-weight:700}
+  .slot{min-height:64px;border-radius:16px;flex-direction:row;align-items:center}
+  .slot>a{flex-direction:row!important;align-items:stretch;min-width:0}
+  .slot .photo{width:64px;min-height:64px;height:auto;font-size:24px;flex:none}
+  .slot .b{padding:8px 10px;justify-content:center;min-width:0}
+  .slot .x{align-self:center;margin:0 6px;min-height:44px;flex:none}
+  .addslot{min-height:56px;border-radius:14px;border-width:1.5px}
+
+  textarea.paste{min-height:260px;font-size:16px}
+  .panel{padding:14px 16px}
+  .panel h2{font-size:18px}
+  .cfgwrap{grid-template-columns:minmax(0,1fr);gap:14px}
+  .crow{flex-wrap:wrap;gap:8px}
+  .crow .inp{flex:1 1 100%;min-width:0;height:48px}
+  .crow .cnt{width:auto;flex:1}
+  .crow .rowx{width:44px;height:44px}
+  .crow .btn{min-height:44px}
+  .limlbl{flex:1 1 140px}
+  .crow .inp.lim{flex:none;width:110px;max-width:110px}
+  .btn.primary.big{min-height:56px;font-size:16px}
+}
