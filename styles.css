@@ -586,3 +586,13 @@ html[data-theme="dark"] .hero{background:#2C3F46!important;color:rgba(178,215,22
   .clist .ghead{display:block;border-bottom:0;padding:14px 0 2px;font-size:12px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.06em}
   .clist .ci{min-height:56px;font-size:17px}
 }
+
+/* Settings lists on phone: one compact row per item, count as a small caption */
+@media (max-width:860px){
+  .crow:has(.cnt){display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;grid-template-areas:"inp up down del" "cnt cnt cnt cnt";gap:2px 8px;align-items:center;margin-top:8px}
+  .crow:has(.cnt) .inp{grid-area:inp;flex:none;width:100%}
+  .crow:has(.cnt) .cnt{grid-area:cnt;width:auto;font-size:12px;padding-left:4px}
+  .crow:has(.cnt) [data-act="cfg-up"]{grid-area:up}
+  .crow:has(.cnt) [data-act="cfg-down"]{grid-area:down}
+  .crow:has(.cnt) [data-act="cfg-del"]{grid-area:del}
+}
