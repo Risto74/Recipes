@@ -626,3 +626,17 @@ html[data-theme="dark"] .hero{background:#2C3F46!important;color:rgba(178,215,22
   .cook-f .btn{height:52px}
   .cook-f .cook-ibtn{height:44px;min-height:44px}
 }
+
+/* Phone Cook: compact timer that stays visible at the bottom of the middle area */
+@media (max-width:860px){
+  .cook-main .timer{position:sticky;bottom:0;z-index:2;padding:8px 12px;gap:8px;flex-wrap:wrap;align-items:center;background:var(--card)}
+  .cook-main .timer .lbl{display:none}
+  .cook-main .timer .t{font-size:32px;line-height:1}
+  .cook-main .timer .btn.big{height:44px;min-height:44px;padding:0 12px;font-size:15px}
+  .cpanel .clist{max-height:17dvh}
+}
+@media (max-width:860px){
+  .cook-main .timer{gap:6px}
+  .cook-main .timer .t{font-size:28px}
+  .cook-main .timer .btn.big{padding:0 10px;font-size:14px}
+}
