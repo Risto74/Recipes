@@ -1135,6 +1135,24 @@
 
   function growBox(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
 
+  /* Phone Cook mode: the screen is header + scrolling middle + footer. Shrink the step text until the middle fits. */
+  function fitCook() {
+    if (cur.name !== 'cook') { return; }
+    var big = document.querySelector('.bigstep');
+    var mid = document.querySelector('.cook-b');
+    if (!big || !mid) { return; }
+    big.style.fontSize = '';
+    if (!window.matchMedia || !window.matchMedia('(max-width:860px)').matches) { return; }
+    var size = parseFloat(window.getComputedStyle(big).fontSize) || 24;
+    var guard = 0;
+    while (mid.scrollHeight > mid.clientHeight + 1 && size > 15 && guard < 40) {
+      size -= 1;
+      big.style.fontSize = size + 'px';
+      guard++;
+    }
+  }
+  window.addEventListener('resize', function () { fitCook(); });
+
   function afterStepsRender() {
     var boxes = document.querySelectorAll('.sbox');
     for (var i = 0; i < boxes.length; i++) { growBox(boxes[i]); }
@@ -1484,6 +1502,7 @@
     if (nr.name === 'cook' && byId(nr.id)) { wakeOn(); paintTimer(); }
     window.scrollTo(0, 0);
     afterStepsRender();
+    fitCook();
   }
 
   function rerender() {
@@ -1492,6 +1511,7 @@
     if (cur.name === 'cook' && byId(cur.id)) { paintTimer(); }
     window.scrollTo(0, y);
     afterStepsRender();
+    fitCook();
   }
 
   /* ---------- drafts (import review and edit) ---------- */
