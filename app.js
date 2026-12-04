@@ -893,7 +893,7 @@
         var inner;
         if (x.r) {
           inner = '<div class="slot"><a href="#/recipe/' + esc(x.r.id) + '" style="display:flex;flex-direction:column;flex:1"><div class="photo" aria-hidden="true" style="background:' + ph(x.r.id) + '">' +
-            esc(x.r.title.charAt(0).toUpperCase()) + '</div><div class="b"><div class="t">' + esc(x.r.title) + '</div><div class="meta">' + esc(timeText(x.r) || x.r.servings + ' servings') + '</div></div></a>' +
+            esc(x.r.title.charAt(0).toUpperCase()) + imgTag(x.r) + '</div><div class="b"><div class="t">' + esc(x.r.title) + '</div><div class="meta">' + esc(timeText(x.r) || x.r.servings + ' servings') + '</div></div></a>' +
             '<button class="x" data-act="plan-clear" data-k="' + x.k + '">Remove</button></div>';
         } else {
           inner = '<button class="addslot" data-act="plan-add" data-k="' + x.k + '">+ Add dinner</button>';
@@ -1193,14 +1193,36 @@
       '<button class="btn primary" data-act="i-save">Save recipe</button></div></section></div>';
   }
 
+  function pickResults(k) {
+    var q = (ui.pickQ || '').trim().toLowerCase();
+    var all = db.recipes.slice();
+    var list;
+    if (!q) {
+      all.sort(function (a, b) { return a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }); });
+      list = all.slice(0, 8);
+    } else {
+      list = all.filter(function (r) {
+        if (r.title.toLowerCase().indexOf(q) >= 0) { return true; }
+        if ((kindText(r) + ' ' + (r.tags || []).join(' ')).toLowerCase().indexOf(q) >= 0) { return true; }
+        return r.ingredients.some(function (i) { return i.n && i.n.toLowerCase().indexOf(q) >= 0; });
+      });
+      list.sort(function (a, b) { return a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }); });
+    }
+    if (!list.length) { return '<div class="empty">No recipes match.</div>'; }
+    var note = q ? (list.length > 30 ? '<div class="pnote">Showing 30 of ' + list.length + '. Type more to narrow.</div>' : '') : '<div class="pnote">Type to search all ' + all.length + ' recipes.</div>';
+    return list.slice(0, 30).map(function (r) {
+      return '<button class="opt popt" data-act="plan-pick" data-id="' + esc(r.id) + '" data-k="' + k + '"><span class="pph" style="background:' + ph(r.id) + '">' +
+        esc(r.title.charAt(0).toUpperCase()) + imgTag(r) + '</span><span class="ptt">' + esc(r.title) + '</span></button>';
+    }).join('') + note;
+  }
+
   function modalHtml() {
     var m = ui.modal;
     if (!m) { return ''; }
     var inner = '';
     if (m.kind === 'pick') {
-      inner = '<h2>Pick a dinner</h2>' + db.recipes.map(function (r) {
-        return '<button class="opt" data-act="plan-pick" data-id="' + esc(r.id) + '" data-k="' + m.k + '">' + esc(r.title) + '<span>' + esc(timeText(r)) + '</span></button>';
-      }).join('');
+      inner = '<h2>Pick a dinner</h2><input id="pq" class="search" type="search" placeholder="Search by name or ingredient" autocomplete="off" value="' + esc(ui.pickQ || '') + '">' +
+        '<div id="pres" class="pres">' + pickResults(m.k) + '</div>';
     } else {
       var now = new Date();
       inner = '<h2>Pick a day</h2>';
@@ -2015,7 +2037,7 @@
       return;
     }
     if (act === 'addplan') { ui.modal = { kind: 'day', id: id }; rerender(); return; }
-    if (act === 'plan-add') { ui.modal = { kind: 'pick', k: el.getAttribute('data-k') }; rerender(); return; }
+    if (act === 'plan-add') { ui.pickQ = ''; ui.modal = { kind: 'pick', k: el.getAttribute('data-k') }; rerender(); var pqi = document.getElementById('pq'); if (pqi) { pqi.focus(); } return; }
     if (act === 'plan-pick') {
       db.plan[el.getAttribute('data-k')] = id;
       save(); ui.modal = null;
@@ -2151,6 +2173,12 @@
     var t = ev.target;
     var sfn = t.getAttribute && t.getAttribute('data-sf');
     if (sfn != null && sfn !== '' && ui.draft) { stepTyped(+sfn, t); return; }
+    if (t.id === 'pq') {
+      ui.pickQ = t.value;
+      var pr = document.getElementById('pres');
+      if (pr && ui.modal) { pr.innerHTML = pickResults(ui.modal.k); }
+      return;
+    }
     if (t.id === 'q') {
       ui.q = t.value;
       var g = document.getElementById('grid');
