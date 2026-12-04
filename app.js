@@ -494,6 +494,12 @@
 
   /* ---------- icons ---------- */
 
+  var CIC = {
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" width="22" height="22"><path d="M8 5v14l11-7z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" width="22" height="22"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>',
+    reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="20" height="20"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="22" height="22"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>'
+  };
   var IC = {
     book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg>',
     rules: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.500 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>',
@@ -933,26 +939,22 @@
     var bars = '';
     for (var i = 0; i < n; i++) { bars += '<i class="' + (i <= ui.step ? 'on' : '') + '"></i>'; }
     var last = ui.step === n - 1;
-    var pick = ui.tpick[ui.step] || 0;
-    var picks = '';
-    if (st.ts.length > 1) {
-      picks = '<div class="picks" role="group" aria-label="Choose a time">' + st.ts.map(function (s, k) {
-        return '<button class="chip' + (k === pick ? ' on' : '') + '" data-act="t-pick" data-v="' + k + '">' + fmtClock(s) + '</button>';
-      }).join('') + '</div>';
-    }
-    return '<div class="cook"><header class="cook-h"><a class="btn" href="#/recipe/' + esc(r.id) + '">' + IC.x + 'Exit</a>' +
+    return '<div class="cook"><header class="cook-h"><a class="btn" href="#/recipe/' + esc(r.id) + '">' + IC.x + '<span class="xt">Exit</span></a>' +
       '<div class="info"><b>' + esc(r.title) + '</b><span>Step ' + (ui.step + 1) + ' of ' + n + '</span></div>' +
-      '<div class="stepper"><span class="meta" style="font-size:14px">Servings</span><button data-act="sv-" data-id="' + esc(r.id) + '" aria-label="Fewer servings">−</button><b>' + sv +
+      '<div class="stepper"><span class="meta slbl" style="font-size:14px">Servings</span><button data-act="sv-" data-id="' + esc(r.id) + '" aria-label="Fewer servings">−</button><b>' + sv +
       '</b><button data-act="sv+" data-id="' + esc(r.id) + '" aria-label="More servings">+</button></div>' +
       '<div class="bars" aria-hidden="true">' + bars + '</div></header>' +
       '<div class="cook-b"><section class="cook-main">' + (st.g ? '<div class="grp">' + esc(st.g) + '</div>' : '') +
       '<div class="bigstep ' + stepSize(st.t) + '">' + esc(st.t) + '</div>' +
-      (st.ts.length ? '<div class="timer"><div><div class="lbl">Timer</div><div class="t" id="tm">' + fmtClock(timerLeft()) + '</div></div>' +
-        '<button class="btn primary big" id="tstart" data-act="t-toggle">Start timer</button>' +
-        '<button class="btn big" data-act="t-add">+1 min</button><button class="btn big" data-act="t-reset">Reset</button>' + picks + '</div>' : '') +
+      (st.ts.length ? '<div class="timer">' + (st.ts.length > 1 ?
+        '<button type="button" class="t tmulti" id="tm" data-act="t-cycle" aria-label="Switch time">' + fmtClock(timerLeft()) + '</button>' :
+        '<div class="t" id="tm">' + fmtClock(timerLeft()) + '</div>') +
+        '<span class="tgap"></span><button class="btn primary big tic" id="tstart" data-act="t-toggle" aria-label="Start timer">' + CIC.play + '</button>' +
+        '<button class="btn big tic" data-act="t-reset" aria-label="Reset timer">' + CIC.reset + '</button>' +
+        '<button class="btn big tadd" data-act="t-add">+1m</button></div>' : '') +
       '</section><aside class="cook-side"><h3>Ingredients <span class="cdn">' + cookCountText(r) + '</span></h3><ul>' + cookIngItems(r, scale) + '</ul></aside></div>' +
       '<footer class="cook-f">' + cookPanel(r, st, scale) + '<button type="button" class="btn cook-ibtn' + (ui.cookSheet ? ' open' : '') + '" data-act="cook-sheet" aria-expanded="' + (ui.cookSheet ? 'true' : 'false') + '">Ingredients \u00B7 <span class="cdn">' + cookCountText(r) + '</span></button>' +
-      '<button class="btn big" style="flex:1" data-act="c-prev"' + (ui.step === 0 ? ' disabled' : '') + '>Previous</button>' +
+      '<button class="btn big cprev" data-act="c-prev" aria-label="Previous step"' + (ui.step === 0 ? ' disabled' : '') + '>' + CIC.back + '<span class="cpt">Previous</span></button>' +
       (last ? '<a class="btn primary big" style="flex:2" href="#/recipe/' + esc(r.id) + '">Done</a>' :
         '<button class="btn primary big" style="flex:2" data-act="c-next">Next step</button>') + '</footer></div>';
   }
@@ -1409,7 +1411,7 @@
     var running = ui.timer && ui.timer.step === ui.step && ui.timer.running;
     el.className = 't' + (left <= 0 && ui.timer && ui.timer.step === ui.step ? ' done' : '');
     var started = ui.timer && ui.timer.step === ui.step && ui.timer.started;
-    if (btn) { btn.textContent = running ? 'Pause' : (left <= 0 ? 'Start again' : (started ? 'Resume' : 'Start timer')); }
+    if (btn) { btn.innerHTML = running ? CIC.pause : CIC.play; btn.setAttribute('aria-label', running ? 'Pause timer' : (left <= 0 ? 'Start again' : (started ? 'Resume timer' : 'Start timer'))); }
   }
 
   function tickFn() {
@@ -2181,6 +2183,7 @@
     if (act === 't-toggle') { timerToggle(); return; }
     if (act === 't-add') { timerAdd(); return; }
     if (act === 't-reset') { resetTimer(); paintTimer(); return; }
+    if (act === 't-cycle') { var rr2 = byId(cur.id); var tl = rr2 ? cookSteps(rr2)[ui.step].ts.length : 1; ui.tpick[ui.step] = ((ui.tpick[ui.step] || 0) + 1) % Math.max(tl, 1); resetTimer(); rerender(); return; }
     if (act === 't-pick') { ui.tpick[ui.step] = +el.getAttribute('data-v'); resetTimer(); rerender(); return; }
     if (act === 'pk-open') {
       var pt = el.getAttribute('data-t'), pi = el.getAttribute('data-id') || '', pk = el.getAttribute('data-k');
