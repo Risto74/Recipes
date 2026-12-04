@@ -572,16 +572,10 @@ html[data-theme="dark"] .hero{background:#2C3F46!important;color:rgba(178,215,22
 .ci .nm{flex:1;min-width:0}
 .ci.done .q,.ci.done .nm{opacity:.55;text-decoration:line-through}
 .cdn{font-weight:500;color:var(--ink2);font-size:14px}
-.cback,.csheet{display:none}
 @media (max-width:860px){
   .cook-side{display:none}
   .cook-f{flex-wrap:wrap}
   .cook-f .cook-ibtn{display:flex;align-items:center;justify-content:center;flex:1 1 100%;order:-1;height:48px;min-height:48px;font-size:15px;font-weight:600;border-color:var(--x-outline);border-radius:12px}
-  .cback{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20}
-  .csheet{display:flex;flex-direction:column;position:fixed;left:0;right:0;bottom:0;max-height:72vh;background:var(--card);border:1px solid var(--line);border-radius:20px 20px 0 0;z-index:21;box-shadow:0 -10px 30px rgba(0,0,0,.28)}
-  .chd{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border:0;border-bottom:1px solid var(--line);background:transparent;font-size:17px;font-weight:700;color:var(--ink)}
-  .cclose{color:var(--primary);font-size:14px;font-weight:600}
-  .clist{overflow-y:auto;list-style:none;margin:0;padding:0 14px 30px}
   .clist li{border-bottom:1px solid var(--line)}
   .clist .ghead{display:block;border-bottom:0;padding:14px 0 2px;font-size:12px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.06em}
   .clist .ci{min-height:56px;font-size:17px}
@@ -595,4 +589,22 @@ html[data-theme="dark"] .hero{background:#2C3F46!important;color:rgba(178,215,22
   .crow:has(.cnt) [data-act="cfg-up"]{grid-area:up}
   .crow:has(.cnt) [data-act="cfg-down"]{grid-area:down}
   .crow:has(.cnt) [data-act="cfg-del"]{grid-area:del}
+}
+
+/* Cook ingredients panel: sits in the footer above Previous/Next, step text stays visible */
+.cpanel{display:none}
+@media (max-width:860px){
+  .cpanel{display:flex;flex-direction:column;flex:1 1 100%;order:-2;border:1px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden}
+  .cpanel .chd{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px 6px;border-bottom:1px solid var(--line);height:auto}
+  .cseg{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--x-segbg)}
+  .cseg button{height:40px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:var(--ink2);font-size:14px;font-weight:700}
+  .cseg button.on{background:var(--card);color:var(--ink)}
+  html[data-theme="dark"] .cseg button.on{background:#34505B;color:#E8EFF1}
+  .cpanel .cclose{height:44px;padding:0 10px;border:0;background:transparent;color:var(--primary);font-size:14px;font-weight:600}
+  .cpanel .clist{list-style:none;margin:0;padding:0 12px;max-height:28vh;overflow-y:auto}
+  .cpanel .clist li{border-bottom:1px solid var(--line)}
+  .cpanel .clist li:last-child{border-bottom:0}
+  .cpanel .ci{min-height:52px;font-size:16px}
+  .cpanel .cnone{padding:14px 4px;color:var(--ink2);font-size:14px}
+  .cook-f .cook-ibtn.open{background:var(--primary-soft);border-color:var(--primary)}
 }

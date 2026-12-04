@@ -874,14 +874,48 @@
     r.ingredients.forEach(function (i, k) { if (i.h == null) { total++; if (m[k]) { done++; } } });
     return done + ' of ' + total + ' done';
   }
-  function cookIngItems(r, scale) {
+  var ING_SKIP = /^(and|or|of|the|for|with|to|a|an|fresh|freshly|finely|roughly|coarsely|chopped|minced|sliced|diced|grated|shredded|divided|large|small|medium|extra|virgin|extravirgin|low|sodium|lowsodium|sweet|whole|plus|more|cut|into|pieces|about|links|optional|taste|cup|cups|tbsp|tsp|oz|lb|lbs|package|packages|pinch|dash|ground|plain|good|quality|boneless|skinless|cooked|uncooked|raw|ripe|any|your|favorite|such|as|like|in|on|at|from|each|per|if|needed|desired|room|temperature|softened|melted|drained|rinsed|peeled|seeded|trimmed|packed|heaping|level|stick|sticks|can|cans|jar|jars)$/;
+  function ingWords(name) {
+    var t = String(name || '').toLowerCase().replace(/\([^)]*\)/g, ' ').split(',')[0].replace(/[^a-z\s-]/g, ' ').replace(/-/g, ' ');
+    var out = [];
+    t.split(/\s+/).forEach(function (w) {
+      if (w.length < 3 || ING_SKIP.test(w)) { return; }
+      out.push(w.replace(/(ies)$/, 'y').replace(/(es|s)$/, ''));
+    });
+    return out;
+  }
+  function stepIngIdx(r, text) {
+    var low = ' ' + String(text || '').toLowerCase().replace(/[^a-z\s]/g, ' ') + ' ';
+    var found = [];
+    r.ingredients.forEach(function (i, k) {
+      if (i.h != null) { return; }
+      var hit = ingWords(i.n).some(function (w) { return new RegExp('\\b' + w + '(s|es)?\\b').test(low) || (w.slice(-1) === 'y' && new RegExp('\\b' + w.slice(0, -1) + 'ies\\b').test(low)); });
+      if (hit) { found.push(k); }
+    });
+    return found;
+  }
+  function cookIngItems(r, scale, only) {
     var m = cookDoneMap(r.id);
     return r.ingredients.map(function (i, k) {
-      if (i.h != null) { return '<li class="ghead">' + esc(i.h) + '</li>'; }
+      if (only && only.indexOf(k) < 0) { return ''; }
+      if (i.h != null) { return only ? '' : '<li class="ghead">' + esc(i.h) + '</li>'; }
       var on = !!m[k];
       return '<li class="cil"><button type="button" class="ci' + (on ? ' done' : '') + '" data-act="ing-tick" data-i="' + k + '" data-ci="' + k + '" aria-pressed="' + on + '">' +
         '<span class="cbox">' + CK_ICON + '</span><span class="q">' + esc(amount(i, scale)) + '</span><span class="nm">' + esc(i.n) + '</span></button></li>';
     }).join('');
+  }
+
+  function cookPanel(r, st, scale) {
+    if (!ui.cookSheet) { return ''; }
+    var idx = stepIngIdx(r, st.t);
+    var all = !!ui.cookAll;
+    var total = r.ingredients.filter(function (i) { return i.h == null; }).length;
+    var body = all ? cookIngItems(r, scale) : cookIngItems(r, scale, idx);
+    if (!all && !idx.length) { body = '<li class="cnone">No ingredients are named in this step.</li>'; }
+    return '<div class="cpanel" role="region" aria-label="Ingredients"><div class="chd"><div class="cseg" role="group" aria-label="Which ingredients">' +
+      '<button type="button" class="' + (all ? '' : 'on') + '" data-act="cook-all" data-v="0">This step (' + idx.length + ')</button>' +
+      '<button type="button" class="' + (all ? 'on' : '') + '" data-act="cook-all" data-v="1">All (' + total + ')</button></div>' +
+      '<button type="button" class="cclose" data-act="cook-sheet">Close</button></div><ul class="clist">' + body + '</ul></div>';
   }
 
   function cookView(r) {
@@ -917,11 +951,10 @@
         '<button class="btn primary big" id="tstart" data-act="t-toggle">Start timer</button>' +
         '<button class="btn big" data-act="t-add">+1 min</button><button class="btn big" data-act="t-reset">Reset</button>' + picks + '</div>' : '') +
       '</section><aside class="cook-side"><h3>Ingredients <span class="cdn">' + cookCountText(r) + '</span></h3><ul>' + cookIngItems(r, scale) + '</ul></aside></div>' +
-      '<footer class="cook-f"><button type="button" class="btn cook-ibtn" data-act="cook-sheet">Ingredients \u00B7 <span class="cdn">' + cookCountText(r) + '</span></button>' +
+      '<footer class="cook-f">' + cookPanel(r, st, scale) + '<button type="button" class="btn cook-ibtn' + (ui.cookSheet ? ' open' : '') + '" data-act="cook-sheet" aria-expanded="' + (ui.cookSheet ? 'true' : 'false') + '">Ingredients \u00B7 <span class="cdn">' + cookCountText(r) + '</span></button>' +
       '<button class="btn big" style="flex:1" data-act="c-prev"' + (ui.step === 0 ? ' disabled' : '') + '>Previous</button>' +
       (last ? '<a class="btn primary big" style="flex:2" href="#/recipe/' + esc(r.id) + '">Done</a>' :
-        '<button class="btn primary big" style="flex:2" data-act="c-next">Next step</button>') + '</footer>' +
-      (ui.cookSheet ? '<div class="cback" data-act="cook-sheet"></div><div class="csheet" role="dialog" aria-label="Ingredients"><button type="button" class="chd" data-act="cook-sheet"><span>Ingredients \u00B7 <span class="cdn">' + cookCountText(r) + '</span></span><span class="cclose">Close</span></button><ul class="clist">' + cookIngItems(r, scale) + '</ul></div>' : '') + '</div>';
+        '<button class="btn primary big" style="flex:2" data-act="c-next">Next step</button>') + '</footer></div>';
   }
 
   function planView() {
@@ -1991,6 +2024,7 @@
       return;
     }
     if (act === 'cook-sheet') { ui.cookSheet = !ui.cookSheet; rerender(); return; }
+    if (act === 'cook-all') { ui.cookAll = el.getAttribute('data-v') === '1'; rerender(); return; }
     if (act === 'ing-tick') {
       var tr = byId(cur.id);
       if (!tr) { return; }
