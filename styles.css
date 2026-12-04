@@ -550,3 +550,11 @@ html[data-theme="dark"] .btn.primary:hover{background:#4A8396;border-color:#4A83
 html[data-theme="dark"] .fchips .chip.on{background:var(--x-chipbg);border-color:var(--x-chipbd);color:var(--x-chipink)}
 html[data-theme="dark"] .vb.on,html[data-theme="dark"] .tabs button.on,html[data-theme="dark"] .main>.top:not(.stick):not(.libtop) .tabs button.on{background:#34505B;color:#E8EFF1}
 html[data-theme="dark"] .hero{background:#2C3F46!important;color:rgba(178,215,226,.6)}
+
+/* Edit recipe on phone: full-width title, bigger row buttons */
+@media (max-width:860px){
+  .flex2{flex-wrap:wrap}
+  .flex2 .field:first-child{flex:1 1 100%}
+  .flex2 .field.s{flex:1 1 0;width:auto}
+  .irow:not(.hrow) .racts .rowx{width:44px;height:44px;font-size:18px}
+}
