@@ -783,9 +783,36 @@
     return '<section class="panel"><h2>' + esc(title) + '</h2><p class="note">' + note + '</p>' + (rows || '<p class="note">None yet.</p>') + add + '</section>';
   }
 
+  /* ---------- theme (System / Light / Dark, saved on this phone) ---------- */
+  var THEME_KEY = 'recipeapp.theme';
+  function themeMode() {
+    var t = 'system';
+    try { t = localStorage.getItem(THEME_KEY) || 'system'; } catch (e) { t = 'system'; }
+    return (t === 'light' || t === 'dark') ? t : 'system';
+  }
+  function applyTheme() {
+    var t = themeMode();
+    var dark = t === 'dark' || (t === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var m = document.querySelector('meta[name=theme-color]');
+    if (m) { m.setAttribute('content', dark ? '#1B3640' : '#2F5560'); }
+  }
+  if (window.matchMedia) {
+    var themeMq = window.matchMedia('(prefers-color-scheme: dark)');
+    var themeChange = function () { if (themeMode() === 'system') { applyTheme(); } };
+    if (themeMq.addEventListener) { themeMq.addEventListener('change', themeChange); }
+  }
+  function themePanel() {
+    var cur = themeMode();
+    return '<div class="panel"><h2>Appearance</h2><p class="note">Choose how the app looks on this phone. System follows your phone setting.</p>' +
+      '<div class="fchips" role="group" aria-label="Theme">' + [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(function (x) {
+        return '<button type="button" class="chip' + (cur === x[0] ? ' on' : '') + '" data-act="theme" data-v="' + x[0] + '" aria-pressed="' + (cur === x[0]) + '">' + x[1] + '</button>';
+      }).join('') + '</div></div>';
+  }
+
   function settingsView() {
     return shell('settings', '<div class="top"><h1>Settings</h1></div>' +
-      '<div class="cfgwrap">' + accountPanel() +
+      '<div class="cfgwrap">' + accountPanel() + themePanel() +
       listPanel('Types', 'cats', 'The choices shown when you tag a recipe, like Breakfast or Dessert. Rename a type by editing it. Use the arrows to change the order.') +
       listPanel('Cuisines', 'cuisines', 'The cuisine suggestions. A new cuisine you type on a recipe is added here for you.') +
       listPanel('Tags', 'tags', 'Free tags come from your recipes. You can rename or remove them here. Add new ones while editing a recipe.') +
@@ -1931,6 +1958,7 @@
       if (stepAction(act, isNaN(sn) ? -1 : sn)) { rerender(); }
       return;
     }
+    if (act === 'theme') { try { localStorage.setItem(THEME_KEY, el.getAttribute('data-v')); } catch (e) { /* ignore */ } applyTheme(); rerender(); return; }
     if (act === 'lib-view') { ui.libView = id === 'grid' ? 'grid' : 'list'; try { localStorage.setItem(LIBV_KEY, ui.libView); } catch (e) { /* ignore */ } rerender(); return; }
     if (act === 'fchip') {
       var fk2 = el.getAttribute('data-k');
