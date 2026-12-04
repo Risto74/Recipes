@@ -471,7 +471,7 @@
 
   var ui = {
     fCat: 'All', fCuisine: 'All', fTag: 'All', q: '', servings: {}, weekOffset: 0, step: 0, tpick: {}, timer: null, tick: null,
-    nutri: { busy: false, id: null, msg: '', review: null, pick: null, q: '', smsg: '', sbusy: false }, draft: null, editId: null, importTab: 'text', importText: '', linkUrl: '', linkMsg: '', linkBusy: false, modal: null, confirmDel: null, confirmCfg: null, reorder: false, focusRow: null, lastPtr: ''
+    nutri: { busy: false, id: null, msg: '', review: null, pick: null, q: '', smsg: '', sbusy: false }, draft: null, editId: null, importTab: 'text', importText: '', linkUrl: '', linkMsg: '', linkBusy: false, modal: null, cookDone: {}, cookFor: null, cookSheet: false, confirmDel: null, confirmCfg: null, reorder: false, focusRow: null, lastPtr: ''
   };
   var wakeLock = null;
 
@@ -858,7 +858,37 @@
     return n <= 90 ? 'sz1' : (n <= 170 ? 'sz2' : (n <= 320 ? 'sz3' : 'sz4'));
   }
 
+  var CK_ICON = '<svg class="ck" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#14301A" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  function cookDoneMap(id) {
+    if (!ui.cookDone[id]) {
+      var m = {};
+      try { var sv = sessionStorage.getItem('recipeapp.cookdone.' + id); if (sv) { m = JSON.parse(sv) || {}; } } catch (e) { m = {}; }
+      ui.cookDone[id] = m;
+    }
+    return ui.cookDone[id];
+  }
+  function cookCountText(r) {
+    var m = cookDoneMap(r.id);
+    var total = 0;
+    var done = 0;
+    r.ingredients.forEach(function (i, k) { if (i.h == null) { total++; if (m[k]) { done++; } } });
+    return done + ' of ' + total + ' done';
+  }
+  function cookIngItems(r, scale) {
+    var m = cookDoneMap(r.id);
+    return r.ingredients.map(function (i, k) {
+      if (i.h != null) { return '<li class="ghead">' + esc(i.h) + '</li>'; }
+      var on = !!m[k];
+      return '<li class="cil"><button type="button" class="ci' + (on ? ' done' : '') + '" data-act="ing-tick" data-i="' + k + '" data-ci="' + k + '" aria-pressed="' + on + '">' +
+        '<span class="cbox">' + CK_ICON + '</span><span class="q">' + esc(amount(i, scale)) + '</span><span class="nm">' + esc(i.n) + '</span></button></li>';
+    }).join('');
+  }
+
   function cookView(r) {
+    if (ui.cookFor !== r.id) {
+      ui.cookFor = r.id; ui.cookSheet = false; ui.cookDone[r.id] = null;
+      try { sessionStorage.removeItem('recipeapp.cookdone.' + r.id); } catch (e) { /* ignore */ }
+    }
     var sv = servingsOf(r);
     var scale = sv / r.servings;
     var cs = cookSteps(r);
@@ -886,10 +916,12 @@
       (st.ts.length ? '<div class="timer"><div><div class="lbl">Timer</div><div class="t" id="tm">' + fmtClock(timerLeft()) + '</div></div>' +
         '<button class="btn primary big" id="tstart" data-act="t-toggle">Start timer</button>' +
         '<button class="btn big" data-act="t-add">+1 min</button><button class="btn big" data-act="t-reset">Reset</button>' + picks + '</div>' : '') +
-      '</section><aside class="cook-side"><h3>Ingredients</h3><ul>' + ingItems(r, scale) + '</ul></aside></div>' +
-      '<footer class="cook-f"><button class="btn big" style="flex:1" data-act="c-prev"' + (ui.step === 0 ? ' disabled' : '') + '>Previous</button>' +
+      '</section><aside class="cook-side"><h3>Ingredients <span class="cdn">' + cookCountText(r) + '</span></h3><ul>' + cookIngItems(r, scale) + '</ul></aside></div>' +
+      '<footer class="cook-f"><button type="button" class="btn cook-ibtn" data-act="cook-sheet">Ingredients \u00B7 <span class="cdn">' + cookCountText(r) + '</span></button>' +
+      '<button class="btn big" style="flex:1" data-act="c-prev"' + (ui.step === 0 ? ' disabled' : '') + '>Previous</button>' +
       (last ? '<a class="btn primary big" style="flex:2" href="#/recipe/' + esc(r.id) + '">Done</a>' :
-        '<button class="btn primary big" style="flex:2" data-act="c-next">Next step</button>') + '</footer></div>';
+        '<button class="btn primary big" style="flex:2" data-act="c-next">Next step</button>') + '</footer>' +
+      (ui.cookSheet ? '<div class="cback" data-act="cook-sheet"></div><div class="csheet" role="dialog" aria-label="Ingredients"><button type="button" class="chd" data-act="cook-sheet"><span>Ingredients \u00B7 <span class="cdn">' + cookCountText(r) + '</span></span><span class="cclose">Close</span></button><ul class="clist">' + cookIngItems(r, scale) + '</ul></div>' : '') + '</div>';
   }
 
   function planView() {
@@ -1958,6 +1990,21 @@
       if (stepAction(act, isNaN(sn) ? -1 : sn)) { rerender(); }
       return;
     }
+    if (act === 'cook-sheet') { ui.cookSheet = !ui.cookSheet; rerender(); return; }
+    if (act === 'ing-tick') {
+      var tr = byId(cur.id);
+      if (!tr) { return; }
+      var tm = cookDoneMap(tr.id);
+      var tk = el.getAttribute('data-i');
+      if (tm[tk]) { delete tm[tk]; } else { tm[tk] = 1; }
+      try { sessionStorage.setItem('recipeapp.cookdone.' + tr.id, JSON.stringify(tm)); } catch (e2) { /* ignore */ }
+      Array.prototype.forEach.call(document.querySelectorAll('[data-ci="' + tk + '"]'), function (n) {
+        if (tm[tk]) { n.classList.add('done'); } else { n.classList.remove('done'); }
+        n.setAttribute('aria-pressed', tm[tk] ? 'true' : 'false');
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('.cdn'), function (n) { n.textContent = cookCountText(tr); });
+      return;
+    }
     if (act === 'theme') { try { localStorage.setItem(THEME_KEY, el.getAttribute('data-v')); } catch (e) { /* ignore */ } applyTheme(); rerender(); return; }
     if (act === 'lib-view') { ui.libView = id === 'grid' ? 'grid' : 'list'; try { localStorage.setItem(LIBV_KEY, ui.libView); } catch (e) { /* ignore */ } rerender(); return; }
     if (act === 'fchip') {
@@ -2986,7 +3033,7 @@
   // The Family Hub app calls this when the Home button is pressed.
   window.hubHome = function () { location.href = HUB_URL; };
 
-  window.addEventListener('hashchange', function () { ui.fsheet = false; render(); });
+  window.addEventListener('hashchange', function () { ui.fsheet = false; ui.cookSheet = false; render(); });
   window.addEventListener('pageshow', function () { if (cur.name === 'cook') { wakeOn(); } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && cur.name === 'cook') { wakeOff(); wakeOn(); } });
 

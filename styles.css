@@ -558,3 +558,31 @@ html[data-theme="dark"] .hero{background:#2C3F46!important;color:rgba(178,215,22
   .flex2 .field.s{flex:1 1 0;width:auto}
   .irow:not(.hrow) .racts .rowx{width:44px;height:44px;font-size:18px}
 }
+
+/* Cook mode ingredient checklist */
+.cook-ibtn{display:none}
+.cil{padding:0}
+.cook-side li.cil{display:block;padding:0}
+.ci{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:0;border:0;background:transparent;text-align:left;font-size:16px;color:var(--ink)}
+.ci .cbox{width:28px;height:28px;flex:none;box-sizing:border-box;border-radius:8px;border:2px solid var(--x-outline);display:flex;align-items:center;justify-content:center}
+.ci .ck{display:none}
+.ci.done .cbox{background:#82C46C;border-color:#82C46C}
+.ci.done .ck{display:block}
+.ci .q{font-weight:700;min-width:64px}
+.ci .nm{flex:1;min-width:0}
+.ci.done .q,.ci.done .nm{opacity:.55;text-decoration:line-through}
+.cdn{font-weight:500;color:var(--ink2);font-size:14px}
+.cback,.csheet{display:none}
+@media (max-width:860px){
+  .cook-side{display:none}
+  .cook-f{flex-wrap:wrap}
+  .cook-f .cook-ibtn{display:flex;align-items:center;justify-content:center;flex:1 1 100%;order:-1;height:48px;min-height:48px;font-size:15px;font-weight:600;border-color:var(--x-outline);border-radius:12px}
+  .cback{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20}
+  .csheet{display:flex;flex-direction:column;position:fixed;left:0;right:0;bottom:0;max-height:72vh;background:var(--card);border:1px solid var(--line);border-radius:20px 20px 0 0;z-index:21;box-shadow:0 -10px 30px rgba(0,0,0,.28)}
+  .chd{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border:0;border-bottom:1px solid var(--line);background:transparent;font-size:17px;font-weight:700;color:var(--ink)}
+  .cclose{color:var(--primary);font-size:14px;font-weight:600}
+  .clist{overflow-y:auto;list-style:none;margin:0;padding:0 14px 30px}
+  .clist li{border-bottom:1px solid var(--line)}
+  .clist .ghead{display:block;border-bottom:0;padding:14px 0 2px;font-size:12px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.06em}
+  .clist .ci{min-height:56px;font-size:17px}
+}
