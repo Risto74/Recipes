@@ -799,3 +799,31 @@ html[data-theme="dark"] .gtoast{background:#2A3A41}
 html[data-theme="dark"] .shtag.w{background:#4A3A22;color:#E8C27A}
 html[data-theme="dark"] .shtag.ok{background:#22402B;color:#9BD68A}
 html[data-theme="dark"] .shtag.bad{background:#4A2A2A;color:#E8A0A0}
+
+/* Plan header icon row and cooking time */
+.plrow{display:flex;align-items:flex-start;flex:1 1 100%;order:3;color:var(--ink2);--pld:var(--line2)}
+.plbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:78px;min-height:48px;padding:3px 14px;font-size:11px;font-weight:600;color:inherit;border-radius:10px;white-space:nowrap}
+.plbtn svg,.plread svg{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.plrow>*+*{border-left:1px solid var(--pld)}
+.plread{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;min-height:48px;padding:3px 0 3px 14px;font-size:11px;font-weight:600}
+.plread .r{display:flex;align-items:center;gap:7px}
+.plread .v{font-size:18px;font-weight:700;white-space:nowrap;color:var(--ink)}
+.ktime{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 14px;margin-bottom:14px}
+.ktime .kl{flex:1 1 auto;min-width:0;font-size:13px;font-weight:500;color:var(--ink2);line-height:1.25}
+.ktime .kl small{font-size:12px;color:var(--ink3)}
+.ktime .kv{flex:none;white-space:nowrap;font-size:18px;font-weight:700;color:var(--ink)}
+@media (max-width:860px){
+  .main>.top.plantop{row-gap:8px}
+  .main>.top.plantop:not(.stick):not(.libtop) h1{font-size:24px}
+  .plantop .weeknav .btn{height:40px;min-height:40px;width:40px}
+  .plantop .weeknav b{font-size:13px}
+  .plrow{color:#D5E6EB;--pld:rgba(255,255,255,.28)}
+  .plread .v{color:#fff}
+  .plbtn{padding:3px 12px;min-width:72px}
+}
+@media (max-width:380px){
+  .main>.top.plantop:not(.stick):not(.libtop) h1{font-size:21px}
+  .plantop .weeknav{gap:3px}
+  .plantop .weeknav .btn{width:36px;height:36px;min-height:36px}
+  .plantop .weeknav b{font-size:12px}
+}

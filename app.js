@@ -959,6 +959,12 @@
         '<button class="btn primary big" style="flex:2" data-act="c-next">Next step</button>') + '</footer></div>';
   }
 
+  var PLI = {
+    cart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2.5l2 10h10l2-7.5H6.5"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>',
+    ov: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="12" r="5.5"/><circle cx="14.5" cy="12" r="5.5"/></svg>',
+    plate: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.2"/><circle cx="12" cy="12" r="2.6"/><path d="M3.2 4.5v4.2c0 1 .8 1.6 1.6 1.6s1.6-.6 1.6-1.6V4.5M4.8 4.5v15M20.8 19.5v-15c-1.6 1-2.3 3.2-2.3 5.5v3h2.3"/></svg>'
+  };
+
   function planView() {
     var now = new Date();
     var mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + ui.weekOffset * 7);
@@ -976,14 +982,13 @@
     var end = days[6].d;
     var label = MONTHS[mon.getMonth()] + ' ' + mon.getDate() + ' – ' + (end.getMonth() !== mon.getMonth() ? MONTHS[end.getMonth()] + ' ' : '') + end.getDate();
     return shell('plan',
-      '<div class="top"><h1>Weekly plan</h1><span class="sp"></span><a class="btn" href="#/grocery">Grocery list · ' + groceryData().left + ' left</a><div class="weeknav">' +
+      '<div class="top plantop"><h1>Weekly Plan</h1><span class="sp"></span><div class="weeknav">' +
       '<button class="btn" data-act="wk-" aria-label="Previous week">' + IC.prev + '</button><b>' + label + '</b>' +
-      '<button class="btn" data-act="wk+" aria-label="Next week">' + IC.next + '</button></div></div>' +
-      '<div class="shlink"><a class="btn" href="#/shared">Shared ingredients</a></div>' +
-      '<div class="kpis"><div class="kpi"><div class="l">Dinners planned</div><div class="v">' + planned + ' of 7</div></div>' +
-      '<div class="kpi"><div class="l">Total cooking time</div><div class="v">' + (mins ? Math.floor(mins / 60) + ' hr ' + (mins % 60) + ' min' : '—') + '</div>' +
-      '<div class="s">Prep plus cook, for planned dinners</div></div>' +
-      '<div class="kpi"><div class="l">Net carbs and health fit</div><div class="v">Coming in v2</div><div class="s">Needs nutrition data</div></div></div>' +
+      '<button class="btn" data-act="wk+" aria-label="Next week">' + IC.next + '</button></div>' +
+      '<div class="plrow"><a class="plbtn" href="#/grocery" aria-label="Grocery list, ' + groceryData().left + ' left">' + PLI.cart + '<span>Grocery List</span></a>' +
+      '<a class="plbtn" href="#/shared" aria-label="Shared items">' + PLI.ov + '<span>Shared Items</span></a>' +
+      '<div class="plread" role="status" aria-label="' + planned + ' of 7 dinners planned"><div class="r">' + PLI.plate + '<span class="v">' + planned + ' of 7</span></div><span>Dinners Planned</span></div></div></div>' +
+      '<div class="ktime"><span class="kl">Total Cooking Time <small>(prep plus cook)</small></span><b class="kv">' + (mins ? Math.floor(mins / 60) + ' hr ' + (mins % 60) + ' min' : '—') + '</b></div>' +
       '<div class="week">' + days.map(function (x, i) {
         var inner;
         if (x.r) {
