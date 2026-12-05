@@ -1456,14 +1456,18 @@
         if (ing.h != null) { return; }
         var key = gKey(ing.n);
         if (!key) { return; }
+        var iu = ing.u;
+        var cm = key.match(/^(.+) cloves?$/);
+        var dsp = gKey(ing.n, true) || key;
+        if (cm) { key = cm[1]; dsp = cm[1]; if (!String(ing.u || '').trim()) { iu = 'clove'; } }
         var it = map[key];
-        if (!it) { it = map[key] = { key: key, name: key, disp: gKey(ing.n, true) || key, bk: {}, src: [], seen: {}, units: {}, hasNum: false }; }
+        if (!it) { it = map[key] = { key: key, name: key, disp: dsp, bk: {}, src: [], seen: {}, units: {}, hasNum: false }; }
         if (!it.seen[day.r.id]) { it.seen[day.r.id] = 1; it.src.push({ id: day.r.id, title: day.r.title, day: DAYNAMES[day.i] }); }
         var q = Number(ing.q);
         if (ing.q == null || isNaN(q) || q <= 0) { return; }
-        var um = GUM[String(ing.u || '').toLowerCase().replace(/\./g, '').trim()];
+        var um = GUM[String(iu || '').toLowerCase().replace(/\./g, '').trim()];
         var f, m, cu;
-        if (um) { f = um[0]; m = um[1]; cu = um[2]; } else { cu = gSing(String(ing.u || '').toLowerCase().replace(/\./g, '').trim()); f = 'u:' + cu; m = 1; }
+        if (um) { f = um[0]; m = um[1]; cu = um[2]; } else { cu = gSing(String(iu || '').toLowerCase().replace(/\./g, '').trim()); f = 'u:' + cu; m = 1; }
         if (cu) { it.units[cu] = 1; }
         var bkey = f;
         if (!it.bk[bkey]) { it.bk[bkey] = { f: f.charAt(0) === 'u' ? 'u' : f, u: f.charAt(0) === 'u' ? cu : '', q: 0 }; }
