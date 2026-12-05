@@ -976,7 +976,7 @@
     var end = days[6].d;
     var label = MONTHS[mon.getMonth()] + ' ' + mon.getDate() + ' – ' + (end.getMonth() !== mon.getMonth() ? MONTHS[end.getMonth()] + ' ' : '') + end.getDate();
     return shell('plan',
-      '<div class="top"><h1>Weekly plan</h1><span class="sp"></span><div class="weeknav">' +
+      '<div class="top"><h1>Weekly plan</h1><span class="sp"></span><a class="btn" href="#/grocery">Grocery list · ' + groceryData().left + ' left</a><div class="weeknav">' +
       '<button class="btn" data-act="wk-" aria-label="Previous week">' + IC.prev + '</button><b>' + label + '</b>' +
       '<button class="btn" data-act="wk+" aria-label="Next week">' + IC.next + '</button></div></div>' +
       '<div class="kpis"><div class="kpi"><div class="l">Dinners planned</div><div class="v">' + planned + ' of 7</div></div>' +
@@ -1332,7 +1332,9 @@
     var m = ui.modal;
     if (!m) { return ''; }
     var inner = '';
-    if (m.kind === 'pick') {
+    if (/^g(add|new|clr|stap|item)$/.test(m.kind)) {
+      inner = gSheet(m);
+    } else if (m.kind === 'pick') {
       inner = '<h2>Pick a dinner</h2><input id="pq" class="search" type="search" placeholder="Search by name or ingredient" autocomplete="off" value="' + esc(ui.pickQ || '') + '">' +
         '<div id="pres" class="pres">' + pickResults(m.k) + '</div>';
     } else {
@@ -1346,8 +1348,364 @@
           DAYNAMES[(d.getDay() + 6) % 7] + ' ' + MONTHS[d.getMonth()] + ' ' + d.getDate() + '<span>' + (cur3 ? 'Replaces ' + esc(cur3.title) : 'Free') + '</span></button>';
       }
     }
-    return '<div class="modal" data-act="close"><div class="sheet" role="dialog" aria-modal="true">' + inner +
+    return '<div class="modal' + (/^g/.test(m.kind) ? ' gm' : '') + '" data-act="close"><div class="sheet" role="dialog" aria-modal="true">' + inner +
       '<button class="btn" data-act="close">Cancel</button></div></div>';
+  }
+
+  /* ---------- grocery list ---------- */
+
+  var GSECS = ['Produce', 'Meat and seafood', 'Dairy and eggs', 'Bakery', 'Frozen', 'Pantry'];
+  var GSTAP = ['salt', 'kosher salt', 'pepper', 'black pepper', 'salt and pepper', 'water', 'oil', 'olive oil', 'vegetable oil', 'canola oil', 'cooking spray'];
+  var GDROP = {};
+  ('fresh freshly large small medium chopped minced diced sliced boneless skinless cubed shredded grated crushed finely roughly thinly peeled trimmed halved drained rinsed packed toasted softened melted cold organic extra-virgin virgin low-sodium reduced-sodium unsalted salted divided optional').split(' ').forEach(function (w) { GDROP[w] = 1; });
+  var GUM = {};
+  function guDef(list, f, m, c) { list.split(' ').forEach(function (w) { GUM[w] = [f, m, c]; }); }
+  guDef('tsp teaspoon teaspoons t', 'v', 1, 'tsp'); guDef('tbsp tablespoon tablespoons tbs tbsps', 'v', 3, 'tbsp'); guDef('cup cups c', 'v', 48, 'cup');
+  guDef('oz ounce ounces', 'w', 1, 'oz'); guDef('lb lbs pound pounds', 'w', 16, 'lb'); guDef('g gram grams', 'g', 1, 'g'); guDef('kg kilogram kilograms', 'g', 1000, 'g');
+  guDef('ml milliliter milliliters', 'm', 1, 'ml'); guDef('l liter liters litre litres', 'm', 1000, 'ml');
+
+  function gSing(w) {
+    if (w === 'leaves') { return 'leaf'; }
+    if (/(us|ss|is)$/.test(w) || w === 'molasses') { return w; }
+    if (/ies$/.test(w) && w.length > 4) { return w.slice(0, -3) + 'y'; }
+    if (/(ch|sh|x|ss|o)es$/.test(w)) { return w.slice(0, -2); }
+    if (/s$/.test(w) && w.length > 3) { return w.slice(0, -1); }
+    return w;
+  }
+  function gPlural(w) { return /(ch|sh|s|x)$/.test(w) ? w + 'es' : (/[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's'); }
+
+  function gKey(n, raw) {
+    var s = String(n || '').toLowerCase().replace(/\([^)]*\)/g, ' ').split(',')[0];
+    var ws = s.replace(/[^a-z\- ]/g, ' ').split(/\s+/).filter(Boolean);
+    var out = [];
+    ws.forEach(function (w, i) {
+      if (GDROP[w]) { return; }
+      if (w === 'ground' && !/^(beef|pork|turkey|chicken|lamb|sausage|veal|bison)$/.test(ws[i + 1] || '')) { return; }
+      out.push(w);
+    });
+    if (!out.length) { out = ws; }
+    if (!out.length) { return ''; }
+    if (!raw) { out[out.length - 1] = gSing(out[out.length - 1]); }
+    return out.join(' ');
+  }
+
+  function gGuess(key, units) {
+    if (/\bfrozen\b/.test(key)) { return 'Frozen'; }
+    if (/\b(paste|sauce|broth|stock|powder|flour|sugar|oil|vinegar|extract|seasoning|bouillon|syrup|honey|peanut|coconut|canned|dried|salt|black pepper|spice|cumin|paprika|oregano|cinnamon|vanilla|pasta|rice|bean|lentil|noodle|cereal|oat|cracker|nut|almond|walnut|pecan|cocoa|chocolate|baking|gnocchi|mustard|mayonnaise|ketchup)\b/.test(key)) { return 'Pantry'; }
+    if (units.can || units.jar) { return 'Pantry'; }
+    if (/\b(chicken|beef|pork|turkey|sausage|bacon|ham|salmon|shrimp|fish|cod|tilapia|steak|lamb|prosciutto|pancetta|tuna|brisket|rib|veal|bison|scallop|crab|lobster|tenderloin|thigh|breast|drumstick|roast)\b/.test(key)) { return 'Meat and seafood'; }
+    if (/\b(milk|cream|butter|cheese|egg|yogurt|parmesan|mozzarella|cheddar|ricotta|feta|mascarpone|half-and-half)\b/.test(key)) { return 'Dairy and eggs'; }
+    if (/\b(bread|bun|tortilla|bagel|pita|baguette|roll|naan)\b/.test(key)) { return 'Bakery'; }
+    if (/\b(apple|asparagus|avocado|basil|banana|beet|pepper|broccoli|cabbage|carrot|cauliflower|celery|chive|cilantro|corn|cucumber|dill|eggplant|garlic|ginger|grape|herb|kale|leek|lemon|lettuce|lime|mushroom|onion|orange|parsley|potato|pumpkin|radish|rosemary|sage|scallion|shallot|spinach|squash|thyme|tomato|zucchini|berry|mint|jalapeno|arugula|cherry|peach|pear|fruit|leaf|green)\b/.test(key)) { return 'Produce'; }
+    return 'Pantry';
+  }
+
+  function gState() {
+    var c = db.config;
+    if (!c.grocery) { c.grocery = {}; }
+    var g = c.grocery;
+    if (!g.off) { g.off = {}; }
+    if (!g.ticked) { g.ticked = {}; }
+    if (!g.manual) { g.manual = []; }
+    if (!g.sections) { g.sections = []; }
+    if (!g.staples) { g.staples = GSTAP.slice(); }
+    if (!g.secMap) { g.secMap = {}; }
+    if (!g.gone) { g.gone = {}; }
+    return g;
+  }
+
+  function gWeek() {
+    var now = new Date();
+    var mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + ui.weekOffset * 7);
+    var days = [];
+    for (var i = 0; i < 7; i++) {
+      var d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i);
+      var k = dkey(d);
+      days.push({ d: d, k: k, r: db.plan[k] ? byId(db.plan[k]) : null, i: i });
+    }
+    var end = days[6].d;
+    var label = MONTHS[mon.getMonth()] + ' ' + mon.getDate() + ' – ' + (end.getMonth() !== mon.getMonth() ? MONTHS[end.getMonth()] + ' ' : '') + end.getDate();
+    return { wk: dkey(mon), days: days, label: label };
+  }
+
+  function gSections(g) { return GSECS.concat(g.sections); }
+
+  function gFmt(b) {
+    var t = b.q;
+    if (b.f === 'v') {
+      if (t >= 48 - 1e-6) { var c = t / 48; return fmtQty(c) + ' cup' + (c > 1.001 ? 's' : ''); }
+      if (t >= 3 - 1e-6) { return fmtQty(t / 3) + ' tbsp'; }
+      return fmtQty(t) + ' tsp';
+    }
+    if (b.f === 'w') { return t >= 16 - 1e-6 ? fmtQty(t / 16) + ' lb' : fmtQty(t) + ' oz'; }
+    if (b.f === 'g') { return t >= 1000 ? fmtQty(t / 1000) + ' kg' : Math.round(t) + ' g'; }
+    if (b.f === 'm') { return t >= 1000 ? fmtQty(t / 1000) + ' l' : Math.round(t) + ' ml'; }
+    return (fmtQty(t) + ' ' + (b.u ? (t > 1.001 ? gPlural(b.u) : b.u) : '')).trim();
+  }
+
+  // Everything the list shows for the week on screen.
+  function groceryData() {
+    var g = gState();
+    var w = gWeek();
+    var map = {};
+    var sigParts = [];
+    w.days.forEach(function (day) {
+      if (!day.r || g.off[day.k]) { return; }
+      sigParts.push(day.k + day.r.id);
+      day.r.ingredients.forEach(function (ing) {
+        if (ing.h != null) { return; }
+        var key = gKey(ing.n);
+        if (!key) { return; }
+        var it = map[key];
+        if (!it) { it = map[key] = { key: key, name: key, disp: gKey(ing.n, true) || key, bk: {}, src: [], seen: {}, units: {}, hasNum: false }; }
+        if (!it.seen[day.r.id]) { it.seen[day.r.id] = 1; it.src.push({ id: day.r.id, title: day.r.title, day: DAYNAMES[day.i] }); }
+        var q = Number(ing.q);
+        if (ing.q == null || isNaN(q) || q <= 0) { return; }
+        var um = GUM[String(ing.u || '').toLowerCase().replace(/\./g, '').trim()];
+        var f, m, cu;
+        if (um) { f = um[0]; m = um[1]; cu = um[2]; } else { cu = gSing(String(ing.u || '').toLowerCase().replace(/\./g, '').trim()); f = 'u:' + cu; m = 1; }
+        if (cu) { it.units[cu] = 1; }
+        var bkey = f;
+        if (!it.bk[bkey]) { it.bk[bkey] = { f: f.charAt(0) === 'u' ? 'u' : f, u: f.charAt(0) === 'u' ? cu : '', q: 0 }; }
+        it.bk[bkey].q += q * m;
+        it.hasNum = true;
+      });
+    });
+    var sig = sigParts.join('|');
+    var gone = (g.gone[w.wk] && g.gone[w.wk].sig === sig) ? g.gone[w.wk].keys : {};
+    var stap = {};
+    g.staples.forEach(function (s) { var k = gKey(s); if (k) { stap[k] = 1; } });
+    var tick = g.ticked[w.wk] || {};
+    var items = [];
+    Object.keys(map).forEach(function (key) {
+      var it = map[key];
+      var parts = Object.keys(it.bk).map(function (b) { return gFmt(it.bk[b]); }).filter(Boolean);
+      var onlyUnitless = Object.keys(it.bk).length === 1 && it.bk.u && !it.bk.u.u;
+      var nm = it.disp;
+      if (onlyUnitless && it.bk.u.q <= 1.001) { nm = it.name; }
+      if (onlyUnitless && it.bk.u.q > 1.001 && nm === it.name) { var wds = nm.split(' '); wds[wds.length - 1] = gPlural(wds[wds.length - 1]); nm = wds.join(' '); }
+      var sec = g.secMap[key];
+      if (!sec || gSections(g).indexOf(sec) < 0) { sec = gGuess(key, it.units); }
+      items.push({ id: key, key: key, qty: parts.join(' + '), name: nm, sec: sec, src: it.src, manual: false, staple: !!stap[key], gone: !!gone[key], ticked: !!tick[key] });
+    });
+    g.manual.forEach(function (m) {
+      var sec = gSections(g).indexOf(m.sec) >= 0 ? m.sec : 'Pantry';
+      items.push({ id: 'm:' + m.id, key: 'm:' + m.id, qty: m.a || '', name: m.n, sec: sec, src: [], manual: true, staple: false, gone: false, ticked: !!m.t });
+    });
+    var shown = items.filter(function (x) { return !x.gone && (!x.staple || ui.gStap); });
+    var hiddenStaples = items.filter(function (x) { return !x.gone && x.staple; }).length;
+    var left = shown.filter(function (x) { return !x.ticked; }).length;
+    return { g: g, w: w, sig: sig, items: items, shown: shown, hiddenStaples: hiddenStaples, left: left, total: shown.length };
+  }
+
+  function gGroup(data) {
+    var secs = gSections(data.g);
+    var by = {};
+    secs.forEach(function (s) { by[s] = []; });
+    data.shown.forEach(function (x) { by[x.sec].push(x); });
+    secs.forEach(function (s) { by[s].sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; }); });
+    return { secs: secs, by: by };
+  }
+
+  function gRow(x) {
+    var q = x.qty ? '<span class="gq">' + esc(x.qty) + '</span>' : '<span class="gq"></span>';
+    return '<div class="gr' + (x.ticked ? ' dn' : '') + '"><button type="button" class="gck" data-act="g-tick" data-key="' + esc(x.key) + '" aria-pressed="' + x.ticked + '" aria-label="Tick ' + esc(x.name) + '"><span class="cbox">' + CK_ICON + '</span></button>' +
+      '<button type="button" class="gbody" data-act="g-item" data-key="' + esc(x.key) + '">' + q + '<span class="gn">' + esc(x.name) + '</span>' +
+      (x.src.length ? '<span class="gsrc" title="Used in ' + x.src.length + ' meal' + (x.src.length > 1 ? 's' : '') + '">' + x.src.length + '</span>' : '') + '</button></div>';
+  }
+
+  function groceryView() {
+    var data = groceryData();
+    var grp = gGroup(data);
+    var planned = data.w.days.filter(function (d) { return d.r; }).length;
+    var chips = data.w.days.map(function (d) {
+      var on = d.r && !data.g.off[d.k];
+      return '<button type="button" class="gd' + (on ? ' on' : '') + '" data-act="g-day" data-k="' + d.k + '"' + (d.r ? '' : ' disabled') + ' aria-pressed="' + !!on + '">' +
+        DAYNAMES[d.i] + '<i>' + (d.r ? esc(d.r.title) : 'none') + '</i></button>';
+    }).join('');
+    var body = '';
+    if (!planned) {
+      body = '<p class="note">No dinners are planned for this week. Add dinners on the <a href="#/plan">Plan page</a> and the list builds itself.</p>';
+    } else {
+      grp.secs.forEach(function (s) {
+        var list = grp.by[s];
+        var custom = GSECS.indexOf(s) < 0;
+        if (!list.length && !custom) { return; }
+        var l = list.filter(function (x) { return !x.ticked; }).length;
+        body += '<div class="gsec"><span>' + esc(s) + '</span><small>' + (list.length ? l + ' left' : 'empty') + '</small></div>' + list.map(gRow).join('');
+      });
+      if (!data.shown.length) { body += '<p class="note">Nothing on the list. Turn a day on above, or tap + to add an item.</p>'; }
+    }
+    var stap = data.hiddenStaples || ui.gStap ?
+      '<div class="gstap"><span>' + (ui.gStap ? 'Showing staples' : data.hiddenStaples + ' staple' + (data.hiddenStaples === 1 ? '' : 's') + ' hidden') + '</span>' +
+      '<span><button type="button" class="glink" data-act="g-stap-toggle">' + (ui.gStap ? 'Hide' : 'Show') + '</button> · <button type="button" class="glink" data-act="g-stap-edit">Edit</button></span></div>' : '<div class="gstap"><span>No staples hidden</span><button type="button" class="glink" data-act="g-stap-edit">Edit</button></div>';
+    var toast = ui.gToast ? '<div class="gtoast" role="status"><span>' + esc(ui.gToast.msg) + '</span>' + (ui.gToast.undo ? '<button type="button" data-act="g-undo">Undo</button>' : '') + '</div>' : '';
+    return shell('plan',
+      '<div class="gtop"><a class="btn" href="#/plan" aria-label="Back to plan">' + CIC.back + '</a><div class="gttl"><h1>Grocery list</h1><span>' + esc(data.w.label) + ' · ' + data.left + ' of ' + data.total + ' left</span></div>' +
+      '<button type="button" class="btn primary" data-act="g-add-open" aria-label="Add item, add section or clear">' + IC.plus + '</button></div>' +
+      '<div class="gdays" role="group" aria-label="Days to shop for">' + chips + '</div>' +
+      '<div class="glist">' + body + stap + '</div>' + toast +
+      '<div class="gbar"><button type="button" class="btn primary big" data-act="g-share"><span>Share list</span></button><button type="button" class="btn big gcopy" data-act="g-copy" aria-label="Copy list">Copy</button></div>');
+  }
+
+  function gText() {
+    var data = groceryData();
+    var grp = gGroup(data);
+    var lines = ['Grocery list (' + data.w.label + ')'];
+    grp.secs.forEach(function (s) {
+      var l = grp.by[s].filter(function (x) { return !x.ticked; });
+      if (!l.length) { return; }
+      lines.push('', s);
+      l.forEach(function (x) { lines.push('- ' + (x.qty ? x.qty + ' ' : '') + x.name); });
+    });
+    return lines.join('\n');
+  }
+
+  function gNavH() {
+    var n = document.querySelector('.nav');
+    var h = n && window.innerWidth <= 860 ? n.offsetHeight : 0;
+    document.documentElement.style.setProperty('--navh', h + 'px');
+  }
+
+  window.addEventListener('resize', gNavH);
+
+  function gToastSet(msg, undo) {
+    ui.gToast = { msg: msg, undo: !!undo };
+    clearTimeout(ui.gToastT);
+    ui.gToastT = setTimeout(function () { ui.gToast = null; if (cur.name === 'grocery') { rerender(); } }, undo ? 8000 : 2500);
+  }
+
+  function gSnap() { var g = gState(); ui.gUndo = JSON.stringify({ ticked: g.ticked, gone: g.gone, manual: g.manual }); }
+
+  function gPrune(g) {
+    ['ticked', 'gone'].forEach(function (k) {
+      var ks = Object.keys(g[k]).sort();
+      while (ks.length > 6) { delete g[k][ks.shift()]; }
+    });
+  }
+
+  function gSheet(m) {
+    var g = gState();
+    var secs = gSections(g);
+    function opts(sel) { return secs.map(function (s) { return '<option' + (s === sel ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join(''); }
+    if (m.kind === 'gadd') {
+      var last = secs.indexOf(ui.gLastSec) >= 0 ? ui.gLastSec : 'Pantry';
+      return '<h2>Add to list</h2><div class="gform"><input id="ga" class="inp" placeholder="Amount" autocomplete="off"><input id="gn" class="inp" placeholder="Item, e.g. paper towels" autocomplete="off"></div>' +
+        (m.err ? '<p class="gerr">Enter an item name first.</p>' : '') +
+        '<label class="gl">Section<select id="gs" class="inp">' + opts(last) + '</select></label>' +
+        '<button type="button" class="btn primary big" data-act="g-add-do">Add to list</button>' +
+        '<button type="button" class="opt" data-act="g-new-open">New section<span>name it, then add items</span></button>' +
+        '<button type="button" class="opt" data-act="g-clear-ticked">Clear ticked items<span>removes what you bought</span></button>' +
+        '<button type="button" class="opt gdanger" data-act="g-clear-ask">Clear whole list<span>asks first, can undo</span></button>';
+    }
+    if (m.kind === 'gnew') {
+      return '<h2>New section</h2><input id="gsn" class="inp" placeholder="Section name, e.g. Household" autocomplete="off">' + (m.err ? '<p class="gerr">' + esc(m.err) + '</p>' : '') +
+        '<button type="button" class="btn primary big" data-act="g-new-do">Create section</button>';
+    }
+    if (m.kind === 'gclr') {
+      return '<h2>Clear whole list?</h2><p class="note">This sets aside every item for the days that are on. Your own added items stay. Changing the plan brings items back. You can undo right after.</p>' +
+        '<button type="button" class="btn primary big gdangerb" data-act="g-clear-all">Clear whole list</button>';
+    }
+    if (m.kind === 'gstap') {
+      return '<h2>Staples</h2><p class="note">Items you always have. They are hidden from the list. One per line.</p><textarea id="gst" class="inp" rows="8">' + esc(g.staples.join('\n')) + '</textarea>' +
+        '<button type="button" class="btn primary big" data-act="g-stap-save">Save staples</button>';
+    }
+    if (m.kind === 'gitem') {
+      var x = groceryData().items.filter(function (i) { return i.key === m.key; })[0];
+      if (!x) { return '<h2>Item</h2><p class="note">This item is no longer on the list.</p>'; }
+      var h = '<h2>' + esc((x.qty ? x.qty + ' ' : '') + x.name) + '</h2>';
+      if (x.src.length) { h += '<div class="gsrcs"><b>Needed for</b>' + x.src.map(function (s) { return '<a href="#/recipe/' + esc(s.id) + '">' + esc(s.title) + '<span>' + esc(s.day) + '</span></a>'; }).join('') + '</div>'; }
+      h += '<label class="gl">Section<select id="gms" class="inp">' + opts(x.sec) + '</select></label><button type="button" class="btn big" data-act="g-move" data-key="' + esc(x.key) + '">Move to this section</button>';
+      if (x.manual) { h += '<button type="button" class="btn big gdangerb" data-act="g-remove" data-key="' + esc(x.key) + '">Remove from list</button>'; }
+      else { h += '<button type="button" class="btn big" data-act="g-hide" data-key="' + esc(x.key) + '">Not needed this week</button><button type="button" class="btn big" data-act="g-always" data-key="' + esc(x.key) + '">Always hide (staple)</button>'; }
+      return h;
+    }
+    return '';
+  }
+
+  function groceryAct(act, el) {
+    var g = gState();
+    var d, w, key, i;
+    if (act === 'g-day') { var k = el.getAttribute('data-k'); if (g.off[k]) { delete g.off[k]; } else { g.off[k] = 1; } save(); rerender(); return; }
+    if (act === 'g-tick') {
+      key = el.getAttribute('data-key');
+      if (key.indexOf('m:') === 0) { g.manual.forEach(function (m) { if ('m:' + m.id === key) { m.t = m.t ? 0 : 1; } }); }
+      else { w = gWeek().wk; if (!g.ticked[w]) { g.ticked[w] = {}; } if (g.ticked[w][key]) { delete g.ticked[w][key]; } else { g.ticked[w][key] = 1; } gPrune(g); }
+      save(); rerender(); return;
+    }
+    if (act === 'g-item') { ui.modal = { kind: 'gitem', key: el.getAttribute('data-key') }; rerender(); return; }
+    if (act === 'g-add-open') { ui.modal = { kind: 'gadd' }; rerender(); return; }
+    if (act === 'g-new-open') { ui.modal = { kind: 'gnew' }; rerender(); var sn = document.getElementById('gsn'); if (sn) { sn.focus(); } return; }
+    if (act === 'g-add-do') {
+      var nm = (document.getElementById('gn').value || '').trim();
+      if (!nm) { ui.modal = { kind: 'gadd', err: true }; rerender(); return; }
+      var sec = document.getElementById('gs').value;
+      g.manual.push({ id: Date.now().toString(36) + Math.floor(Math.random() * 1000), a: (document.getElementById('ga').value || '').trim(), n: nm, sec: sec, t: 0 });
+      ui.gLastSec = sec; ui.modal = null; save(); rerender(); return;
+    }
+    if (act === 'g-new-do') {
+      var sname = (document.getElementById('gsn').value || '').trim();
+      if (!sname) { ui.modal = { kind: 'gnew', err: 'Enter a section name first.' }; rerender(); return; }
+      var dup = gSections(g).some(function (s) { return s.toLowerCase() === sname.toLowerCase(); });
+      if (dup) { ui.modal = { kind: 'gnew', err: 'That section already exists.' }; rerender(); return; }
+      g.sections.push(sname); ui.gLastSec = sname; ui.modal = { kind: 'gadd' }; save(); rerender(); return;
+    }
+    if (act === 'g-clear-ticked') {
+      gSnap(); d = groceryData(); w = d.w.wk;
+      if (!g.gone[w] || g.gone[w].sig !== d.sig) { g.gone[w] = { sig: d.sig, keys: {} }; }
+      d.items.forEach(function (x) { if (x.ticked && !x.manual) { g.gone[w].keys[x.key] = 1; if (g.ticked[w]) { delete g.ticked[w][x.key]; } } });
+      g.manual = g.manual.filter(function (m) { return !m.t; });
+      gPrune(g); ui.modal = null; save(); gToastSet('Ticked items cleared', true); rerender(); return;
+    }
+    if (act === 'g-clear-ask') { ui.modal = { kind: 'gclr' }; rerender(); return; }
+    if (act === 'g-clear-all') {
+      gSnap(); d = groceryData(); w = d.w.wk;
+      g.gone[w] = { sig: d.sig, keys: {} };
+      d.items.forEach(function (x) { if (!x.manual) { g.gone[w].keys[x.key] = 1; } });
+      g.ticked[w] = {};
+      gPrune(g); ui.modal = null; save(); gToastSet('List cleared', true); rerender(); return;
+    }
+    if (act === 'g-undo') {
+      try { var u = JSON.parse(ui.gUndo); g.ticked = u.ticked; g.gone = u.gone; g.manual = u.manual; } catch (e) { /* ignore */ }
+      ui.gToast = null; save(); rerender(); return;
+    }
+    if (act === 'g-move') {
+      key = el.getAttribute('data-key'); var to = document.getElementById('gms').value;
+      if (key.indexOf('m:') === 0) { g.manual.forEach(function (m) { if ('m:' + m.id === key) { m.sec = to; } }); } else { g.secMap[key] = to; }
+      ui.modal = null; save(); rerender(); return;
+    }
+    if (act === 'g-hide') {
+      key = el.getAttribute('data-key'); d = groceryData(); w = d.w.wk;
+      if (!g.gone[w] || g.gone[w].sig !== d.sig) { g.gone[w] = { sig: d.sig, keys: {} }; }
+      g.gone[w].keys[key] = 1; ui.modal = null; save(); rerender(); return;
+    }
+    if (act === 'g-always') {
+      key = el.getAttribute('data-key');
+      if (g.staples.indexOf(key) < 0) { g.staples.push(key); }
+      ui.modal = null; save(); rerender(); return;
+    }
+    if (act === 'g-remove') {
+      key = el.getAttribute('data-key');
+      g.manual = g.manual.filter(function (m) { return 'm:' + m.id !== key; });
+      ui.modal = null; save(); rerender(); return;
+    }
+    if (act === 'g-stap-toggle') { ui.gStap = !ui.gStap; rerender(); return; }
+    if (act === 'g-stap-edit') { ui.modal = { kind: 'gstap' }; rerender(); return; }
+    if (act === 'g-stap-save') {
+      g.staples = (document.getElementById('gst').value || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+      ui.modal = null; save(); rerender(); return;
+    }
+    if (act === 'g-share' || act === 'g-copy') {
+      var text = gText();
+      if (act === 'g-share' && navigator.share) {
+        navigator.share({ title: 'Grocery list', text: text }).catch(function () { /* cancelled */ });
+        return;
+      }
+      var done = function () { gToastSet('Copied to clipboard'); rerender(); };
+      var fail = function () { gToastSet('Could not copy. Try Share.'); rerender(); };
+      try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done, fail); } else { fail(); } } catch (e2) { fail(); }
+      return;
+    }
   }
 
   /* ---------- timer ---------- */
@@ -1485,6 +1843,7 @@
     if (nr.name === 'bulk') { return bulkView(); }
     if (nr.name === 'profile') { return profileView(); }
     if (nr.name === 'plan') { return planView(); }
+    if (nr.name === 'grocery') { return groceryView(); }
     if (nr.name === 'import') { return importView(); }
     return libraryView();
   }
@@ -1505,6 +1864,7 @@
     window.scrollTo(0, 0);
     afterStepsRender();
     fitCook();
+    gNavH();
   }
 
   function rerender() {
@@ -1514,6 +1874,7 @@
     window.scrollTo(0, y);
     afterStepsRender();
     fitCook();
+    gNavH();
   }
 
   /* ---------- drafts (import review and edit) ---------- */
@@ -2045,6 +2406,7 @@
       if (stepAction(act, isNaN(sn) ? -1 : sn)) { rerender(); }
       return;
     }
+    if (/^g-/.test(act)) { groceryAct(act, el); return; }
     if (act === 'cook-sheet') { ui.cookSheet = !ui.cookSheet; rerender(); return; }
     if (act === 'cook-all') { ui.cookAll = el.getAttribute('data-v') === '1'; rerender(); return; }
     if (act === 'ing-tick') {
@@ -2297,6 +2659,8 @@
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && ev.target && ev.target.id === 'pk-new') { ev.preventDefault(); var pb = document.querySelector('[data-act="pk-new"]'); if (pb) { pb.click(); } return; }
+    if (ev.key === 'Enter' && ev.target && (ev.target.id === 'gn' || ev.target.id === 'ga')) { ev.preventDefault(); var gb = document.querySelector('[data-act="g-add-do"]'); if (gb) { gb.click(); } return; }
+    if (ev.key === 'Enter' && ev.target && ev.target.id === 'gsn') { ev.preventDefault(); var gb2 = document.querySelector('[data-act="g-new-do"]'); if (gb2) { gb2.click(); } return; }
     if (ev.key === 'Escape' && ui.pick) { ui.pick = null; rerender(); return; }
     if (ev.key === 'Enter' && ev.target && ev.target.id === 'pfq') { ev.preventDefault(); photoSearch(photoUi.find && photoUi.find.rid); }
   });
