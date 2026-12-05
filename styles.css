@@ -689,3 +689,18 @@ html[data-theme="dark"] .hero{background:#2C3F46!important;color:rgba(178,215,22
   .cook-f .cook-ibtn .cdot{display:none}
   .cook-f .cook-ibtn .cdn{font-size:12px}
 }
+
+/* Cook: give the ingredients more room, shrink the timer row */
+@media (max-width:860px){
+  .cook-main .timer{padding:4px 8px;gap:6px;border-radius:12px}
+  .cook-main .timer .t{font-size:22px}
+  .cook-main .timer .btn.big{height:36px;min-height:36px;width:40px;border-radius:10px}
+  .cook-main .timer .btn.tadd{width:auto;padding:0 10px;font-size:13px}
+  .cook-main .timer .tic svg{width:18px;height:18px}
+  .cpanel .clist{max-height:30dvh}
+  .cpanel .clist .ci{min-height:40px;font-size:15px}
+  .cpanel .clist .ci .q{min-width:56px}
+}
+@media (max-width:860px) and (max-height:700px){
+  .cpanel .clist{max-height:24dvh}
+}
