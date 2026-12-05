@@ -838,8 +838,6 @@ html[data-theme="dark"] .ptoast{background:#2A3A41}
   .week{gap:12px}
   .day{flex-direction:column;align-items:stretch;gap:5px}
   .day .dl{width:auto;text-align:left;padding:0 2px;font-size:13px}
-  .day.noslot{flex-direction:row;align-items:center;gap:10px}
-  .day.noslot .dl{width:54px;flex:none}
   .slot{align-items:flex-start}
   .slot .xt{display:none}
   .slot .xi{display:flex;align-items:center;justify-content:center;font-size:24px;line-height:1}
