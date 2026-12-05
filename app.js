@@ -822,7 +822,7 @@
       listPanel('Types', 'cats', 'The choices shown when you tag a recipe, like Breakfast or Dessert. Rename a type by editing it. Use the arrows to change the order.') +
       listPanel('Cuisines', 'cuisines', 'The cuisine suggestions. A new cuisine you type on a recipe is added here for you.') +
       listPanel('Tags', 'tags', 'Free tags come from your recipes. You can rename or remove them here. Add new ones while editing a recipe.') +
-      '<div class="panel"><h2>Bulk import</h2><p class="note">A one-time import of many recipe links, for example from a Google Keep export.</p><div><a class="btn" href="#/bulk">Open bulk import</a> <a class="btn" href="#/tag">Tag recipes</a></div></div></div>');
+      '<div class="panel"><h2>Bulk import</h2><p class="note">A one-time import of many recipe links, for example from a Google Keep export.</p><div><a class="btn" href="#/bulk">Open bulk import</a> <a class="btn" href="#/tag">Tag recipes</a> <a class="btn" href="#/nutri">Nutrition batch</a></div></div></div>');
   }
 
   function ingItems(r, scale) {
@@ -1846,6 +1846,7 @@
     if (nr.name === 'settings') { return settingsView(); }
     if (nr.name === 'bulk') { return bulkView(); }
     if (nr.name === 'tag') { return tagView(); }
+    if (nr.name === 'nutri') { return nutriBatchView(); }
     if (nr.name === 'profile') { return profileView(); }
     if (nr.name === 'plan') { return planView(); }
     if (nr.name === 'grocery') { return groceryView(); }
@@ -2299,6 +2300,95 @@
     rerender(); window.scrollTo(0, 0);
   }
 
+
+  /* ---------- Nutrition batch (imports) ---------- */
+
+  var NB_GAP = 1500;
+  var nb = { run: false, stop: false, now: '', msg: '', done: 0, secs: 0, calls: 0, flagNew: 0 };
+
+  function nbNames(r) {
+    var names = [];
+    var seen = {};
+    (r.ingredients || []).forEach(function (ing) {
+      if (ing.h != null) { return; }
+      var k = nkey(ing.n);
+      if (!k || ing.q == null || seen[k] || (r.nm && r.nm[k])) { return; }
+      seen[k] = true;
+      names.push(ing.n);
+    });
+    return names;
+  }
+
+  function nbTodo() {
+    return db.recipes.filter(function (r) { return (r.tags || []).indexOf('Keep import') >= 0 && nbNames(r).length; });
+  }
+
+  function nbFlagged() {
+    var out = [];
+    db.recipes.forEach(function (r) {
+      if ((r.tags || []).indexOf('Keep import') < 0 || !r.nm) { return; }
+      var n = 0;
+      Object.keys(r.nm).forEach(function (k) { var m = r.nm[k]; if (m && m.flagged && !m.ok && !m.skip) { n++; } });
+      if (n) { out.push({ id: r.id, title: r.title || '(no name)', n: n }); }
+    });
+    return out;
+  }
+
+  function nbRun(limit) {
+    if (!sb || !cloud.user) { nb.msg = 'Sign in under Settings first. Nutrition looks foods up through your account.'; rerender(); return; }
+    nb.run = true; nb.stop = false; nb.msg = ''; nb.done = 0; nb.secs = 0; nb.calls = 0;
+    var queue = nbTodo();
+    if (limit) { queue = queue.slice(0, limit); }
+    var i = 0;
+    function finish(msg) { nb.run = false; nb.now = ''; if (msg) { nb.msg = msg; } save(); if (cur.name === 'nutri') { rerender(); } }
+    function next() {
+      if (nb.stop) { finish('Stopped. ' + nb.done + ' recipes done this run.'); return; }
+      if (i >= queue.length) { finish('Finished. ' + nb.done + ' recipes done this run.'); return; }
+      var r = queue[i++];
+      var names = nbNames(r);
+      if (!names.length) { next(); return; }
+      nb.now = r.title || '(no name)';
+      if (cur.name === 'nutri') { rerender(); }
+      var t0 = Date.now();
+      sb.functions.invoke(NUTRI_FN, { body: { names: names } }).then(function (res) {
+        if (res.error) {
+          return fnError(res.error).then(function (t) { finish('Paused on "' + (r.title || '') + '": ' + t + ' Wait a few minutes, then run again. It picks up where it stopped.'); });
+        }
+        if (!r.nm) { r.nm = {}; }
+        (res.data.results || []).forEach(function (m) {
+          r.nm[nkey(m.name)] = {
+            food: m.chosen ? compactFood(m.chosen, true) : null,
+            alts: (m.alts || []).map(function (a) { return compactFood(a, false); }),
+            flagged: !!m.flagged, ok: false, skip: false
+          };
+        });
+        nb.done++; nb.calls++; nb.secs += (Date.now() - t0) / 1000;
+        save();
+        if (cur.name === 'nutri') { rerender(); }
+        setTimeout(next, NB_GAP);
+      }, function () { finish('Paused: could not reach the nutrition service. Run again to continue.'); });
+    }
+    next();
+  }
+
+  function nutriBatchView() {
+    var todo = nbTodo().length;
+    var imp = db.recipes.filter(function (r) { return (r.tags || []).indexOf('Keep import') >= 0; }).length;
+    var fl = nbFlagged();
+    var h = '<div class="gtop"><a class="btn" href="#/settings" aria-label="Back to settings">' + CIC.back + '</a><div class="gttl"><h1>Nutrition batch</h1><span>' + (imp - todo) + ' of ' + imp + ' imports matched</span></div></div>';
+    h += '<div class="panel"><p class="note">' + todo + ' recipes still need matching. This looks each ingredient up in USDA and saves the best match. Matches the app is unsure about are listed below for you to check.</p>' +
+      (nb.run ? '<p class="note">Now: ' + esc(nb.now) + '<br>' + nb.done + ' done this run' + (nb.calls ? ' · about ' + (nb.secs / nb.calls).toFixed(1) + ' s per recipe' : '') + '</p>' : '') +
+      (nb.msg ? '<p class="note warn">' + esc(nb.msg) + '</p>' : '') +
+      '<div class="photobar">' + (nb.run ? '<button class="btn" data-act="nb-stop">Stop</button>' :
+        (todo ? '<button class="btn" data-act="nb-test">Run next 10</button><button class="btn" data-act="nb-all">Run all remaining</button>' : '')) + '</div></div>';
+    if (fl.length) {
+      h += '<div class="panel"><h2>Worth a look (' + fl.length + ')</h2><p class="note">Open a recipe, then tap Review ingredients.</p><ul class="blist">' + fl.map(function (r) {
+        return '<li><a href="#/recipe/' + esc(r.id) + '">' + esc(r.title) + '</a><span class="note"> ' + r.n + ' to check</span></li>';
+      }).join('') + '</ul></div>';
+    }
+    return shell('settings', '<div class="tgwrap">' + h + '</div>');
+  }
+
   /* ---------- list editing ---------- */
 
   function cfgRemove(kind, v) {
@@ -2518,6 +2608,9 @@
     }
     if (/^g-/.test(act)) { groceryAct(act, el); return; }
     if (/^tg-/.test(act)) { tagAct(act, el); return; }
+    if (act === 'nb-test') { nbRun(10); return; }
+    if (act === 'nb-all') { nbRun(0); return; }
+    if (act === 'nb-stop') { nb.stop = true; return; }
     if (act === 'cook-sheet') { ui.cookSheet = !ui.cookSheet; rerender(); return; }
     if (act === 'cook-all') { ui.cookAll = el.getAttribute('data-v') === '1'; rerender(); return; }
     if (act === 'ing-tick') {
