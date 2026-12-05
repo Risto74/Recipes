@@ -2352,7 +2352,7 @@
       var t0 = Date.now();
       sb.functions.invoke(NUTRI_FN, { body: { names: names } }).then(function (res) {
         if (res.error) {
-          return fnError(res.error).then(function (t) { finish('Paused on "' + (r.title || '') + '": ' + t + ' Wait a few minutes, then run again. It picks up where it stopped.'); });
+          return fnError(res.error).then(function (t) { finish('Paused on "' + (r.title || '') + '": ' + t + (/[.!?]$/.test(t) ? '' : '.') + ' Wait a few minutes, then run again. It picks up where it stopped.'); });
         }
         if (!r.nm) { r.nm = {}; }
         (res.data.results || []).forEach(function (m) {
