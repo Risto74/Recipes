@@ -979,6 +979,7 @@
       '<div class="top"><h1>Weekly plan</h1><span class="sp"></span><a class="btn" href="#/grocery">Grocery list · ' + groceryData().left + ' left</a><div class="weeknav">' +
       '<button class="btn" data-act="wk-" aria-label="Previous week">' + IC.prev + '</button><b>' + label + '</b>' +
       '<button class="btn" data-act="wk+" aria-label="Next week">' + IC.next + '</button></div></div>' +
+      '<div class="shlink"><a class="btn" href="#/shared">Shared ingredients</a></div>' +
       '<div class="kpis"><div class="kpi"><div class="l">Dinners planned</div><div class="v">' + planned + ' of 7</div></div>' +
       '<div class="kpi"><div class="l">Total cooking time</div><div class="v">' + (mins ? Math.floor(mins / 60) + ' hr ' + (mins % 60) + ' min' : '—') + '</div>' +
       '<div class="s">Prep plus cook, for planned dinners</div></div>' +
@@ -1847,6 +1848,7 @@
     if (nr.name === 'bulk') { return bulkView(); }
     if (nr.name === 'tag') { return tagView(); }
     if (nr.name === 'nutri') { return nutriBatchView(); }
+    if (nr.name === 'shared') { return sharedView(); }
     if (nr.name === 'profile') { return profileView(); }
     if (nr.name === 'plan') { return planView(); }
     if (nr.name === 'grocery') { return groceryView(); }
@@ -1857,7 +1859,7 @@
   function render() {
     var nr = route();
     if (nr.name !== 'cook') { resetTimer(); wakeOff(); }
-    if (nr.name !== cur.name || nr.id !== cur.id) { ui.confirmDel = null; ui.confirmCfg = null; ui.modal = null; ui.pick = null; }
+    if (nr.name !== cur.name || nr.id !== cur.id) { ui.shDay = null; ui.shMsg = ''; ui.confirmDel = null; ui.confirmCfg = null; ui.modal = null; ui.pick = null; }
     if (nr.name === 'cook' && (cur.name !== 'cook' || cur.id !== nr.id)) { ui.step = 0; ui.tpick = {}; resetTimer(); }
     if (nr.name !== 'edit' && ui.editId) { ui.draft = null; ui.editId = null; }
     if (nr.name === 'edit') {
@@ -2389,6 +2391,124 @@
     return shell('settings', '<div class="tgwrap">' + h + '</div>');
   }
 
+
+  /* ---------- Shared ingredients and swap suggestions ---------- */
+
+  var PERISH = ['Produce', 'Meat and seafood', 'Dairy and eggs'];
+
+  function shKeys(r, stap) {
+    var out = {};
+    (r.ingredients || []).forEach(function (ing) {
+      if (ing.h != null) { return; }
+      var key = gKey(ing.n);
+      if (!key) { return; }
+      var dsp = gKey(ing.n, true) || key;
+      var cm = key.match(/^(.+) cloves?$/);
+      if (cm) { key = cm[1]; dsp = cm[1]; }
+      if (stap[key]) { return; }
+      if (!out[key]) { out[key] = dsp; }
+    });
+    return out;
+  }
+
+  function shStap() {
+    var stap = {};
+    gState().staples.forEach(function (x) { var k = gKey(x); if (k) { stap[k] = 1; } });
+    return stap;
+  }
+
+  function shSuggest(dayKey) {
+    var w = gWeek();
+    var stap = shStap();
+    var week = {};
+    var planned = {};
+    w.days.forEach(function (d) {
+      if (!d.r) { return; }
+      planned[d.r.id] = 1;
+      if (d.k === dayKey) { return; }
+      var ks = shKeys(d.r, stap);
+      Object.keys(ks).forEach(function (k) { if (!week[k]) { week[k] = ks[k]; } });
+    });
+    var out = [];
+    var untagged = 0;
+    db.recipes.forEach(function (r) {
+      if (planned[r.id]) { return; }
+      if (!(r.cat && r.cat.length)) { untagged++; return; }
+      if (r.cat.indexOf('Dinner') < 0) { return; }
+      var ks = shKeys(r, stap);
+      var hit = Object.keys(ks).filter(function (k) { return week[k]; });
+      if (!hit.length) { return; }
+      var f = hasNutri(r) ? flagsOf(r) : null;
+      var fit = !f ? 'unknown' : (f.some(function (x) { return x.indexOf('Net carbs') === 0; }) ? 'over' : 'ok');
+      out.push({ r: r, hit: hit.map(function (k) { return week[k]; }), fit: fit });
+    });
+    out.sort(function (a, b) {
+      if ((a.fit === 'over') !== (b.fit === 'over')) { return a.fit === 'over' ? 1 : -1; }
+      if (b.hit.length !== a.hit.length) { return b.hit.length - a.hit.length; }
+      return a.r.title.localeCompare(b.r.title);
+    });
+    return { list: out.slice(0, 8), untagged: untagged };
+  }
+
+  function sharedView() {
+    var data = groceryData();
+    var w = data.w;
+    var items = data.items.filter(function (x) { return !x.manual && !x.staple; });
+    var h = '<div class="gtop"><a class="btn" href="#/plan" aria-label="Back to plan">' + CIC.back + '</a><div class="gttl"><h1>Shared ingredients</h1><span>' + esc(w.label) + ' · ' + w.days.filter(function (d) { return d.r; }).length + ' dinners</span></div></div>';
+    if (ui.shDay) {
+      var dd = null;
+      w.days.forEach(function (d) { if (d.k === ui.shDay) { dd = d; } });
+      if (dd && dd.r) {
+        var sg = shSuggest(dd.k);
+        h = '<div class="gtop"><button type="button" class="btn" data-act="sh-back" aria-label="Back to shared ingredients">' + CIC.back + '</button><div class="gttl"><h1>Swap ' + DAYNAMES[dd.i] + '</h1><span>Now: ' + esc(dd.r.title) + '</span></div></div>';
+        h += '<div class="shsec"><span>Dinners that reuse this week\'s ingredients</span></div>';
+        if (!sg.list.length) { h += '<p class="note">Nothing found. Only recipes tagged Dinner that share an ingredient with the other days are listed.</p>'; }
+        h += sg.list.map(function (x) {
+          var fit = x.fit === 'ok' ? '<span class="shtag ok">Net carbs OK</span>' : x.fit === 'over' ? '<span class="shtag bad">Over carb limit</span>' : '<span class="shtag">No nutrition yet</span>';
+          return '<div class="shsw"><div class="swt"><a href="#/recipe/' + esc(x.r.id) + '">' + esc(x.r.title) + '</a>' + fit + '</div>' +
+            '<div class="shuse">Uses ' + x.hit.length + ': ' + esc(x.hit.slice(0, 4).join(', ')) + (x.hit.length > 4 ? ' and ' + (x.hit.length - 4) + ' more' : '') + '</div>' +
+            '<div class="swb"><button type="button" class="btn' + (x.fit === 'over' ? '' : ' primary') + '" data-act="sh-swap" data-k="' + dd.k + '" data-id="' + esc(x.r.id) + '">' + (x.fit === 'over' ? 'Swap in anyway' : 'Swap in') + '</button></div></div>';
+        }).join('');
+        if (sg.untagged) { h += '<p class="note">' + sg.untagged + (sg.untagged === 1 ? ' recipe has' : ' recipes have') + ' no Type yet and ' + (sg.untagged === 1 ? 'is' : 'are') + ' not included. Tag them under Settings, Tag recipes.</p>'; }
+        return shell('plan', '<div class="tgwrap">' + h + '</div>');
+      }
+      ui.shDay = null;
+    }
+    var chips = w.days.map(function (d) {
+      return '<button type="button" class="gd" data-act="sh-day" data-k="' + d.k + '"' + (d.r ? '' : ' disabled') + '>' + DAYNAMES[d.i] + '<i>' + (d.r ? esc(d.r.title) : '') + '</i></button>';
+    }).join('');
+    if (ui.shMsg) { h += '<p class="note shok">' + esc(ui.shMsg) + '</p>'; }
+    var once = items.filter(function (x) { return x.src.length === 1 && PERISH.indexOf(x.sec) >= 0; });
+    var more = items.filter(function (x) { return x.src.length === 1 && PERISH.indexOf(x.sec) < 0; }).length;
+    var shared = items.filter(function (x) { return x.src.length >= 2; });
+    shared.sort(function (a, b) { return b.src.length - a.src.length || (a.name < b.name ? -1 : 1); });
+    if (!w.days.some(function (d) { return d.r; })) { return shell('plan', '<div class="tgwrap">' + h + '<p class="note">Plan some dinners first.</p></div>'); }
+    h += '<p class="note">Tap a day to find a dinner that reuses what you already buy.</p><div class="gdays" role="group" aria-label="Find a swap">' + chips + '</div>';
+    h += '<div class="shsec"><span>Used once · may go to waste</span><span>' + once.length + '</span></div>';
+    h += once.length ? '<div class="shcard">' + once.map(function (x) {
+      return '<div class="shit"><div class="nm"><b>' + esc(x.name) + '</b><span>' + esc(x.src[0].title) + ' · ' + x.src[0].day + '</span></div><span class="shtag w">' + esc(x.sec.split(' ')[0]) + '</span></div>';
+    }).join('') + '</div>' : '<p class="note">Nothing fresh is used only once.</p>';
+    h += '<div class="shsec"><span>Shared by 2 or more</span><span>' + shared.length + '</span></div>';
+    h += shared.length ? '<div class="shcard">' + shared.map(function (x) {
+      return '<div class="shit"><div class="nm"><b>' + esc(x.name) + '</b><span>' + esc(x.src.map(function (s) { return s.day; }).join(', ')) + '</span></div><span class="shct">' + x.src.length + ' recipes</span></div>';
+    }).join('') + '</div>' : '<p class="note">No ingredient is shared yet.</p>';
+    h += '<p class="note">' + (more ? more + ' other items (pantry, frozen, bakery) are used once and not listed. ' : '') + 'Staples are hidden. This counts recipes, not amounts.</p>';
+    return shell('plan', '<div class="tgwrap">' + h + '</div>');
+  }
+
+  function sharedAct(act, el) {
+    if (act === 'sh-day') { ui.shDay = el.getAttribute('data-k'); ui.shMsg = ''; rerender(); window.scrollTo(0, 0); return; }
+    if (act === 'sh-back') { ui.shDay = null; rerender(); window.scrollTo(0, 0); return; }
+    if (act === 'sh-swap') {
+      var k = el.getAttribute('data-k');
+      var r = byId(el.getAttribute('data-id'));
+      if (!r) { return; }
+      db.plan[k] = r.id; save();
+      ui.shDay = null; ui.shMsg = 'Swapped to ' + r.title + '.';
+      rerender(); window.scrollTo(0, 0);
+    }
+  }
+
   /* ---------- list editing ---------- */
 
   function cfgRemove(kind, v) {
@@ -2608,6 +2728,7 @@
     }
     if (/^g-/.test(act)) { groceryAct(act, el); return; }
     if (/^tg-/.test(act)) { tagAct(act, el); return; }
+    if (/^sh-/.test(act)) { sharedAct(act, el); return; }
     if (act === 'nb-test') { nbRun(10); return; }
     if (act === 'nb-all') { nbRun(0); return; }
     if (act === 'nb-stop') { nb.stop = true; return; }

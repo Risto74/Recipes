@@ -773,3 +773,29 @@ html[data-theme="dark"] .gtoast{background:#2A3A41}
 .tgc.more{color:var(--ink3)}
 .tgwrap .gbar .btn{height:52px;border-radius:14px}
 .tgwrap .gbar .btn:disabled{opacity:.5}
+
+/* Shared ingredients */
+.shlink{margin:-6px 0 14px}
+.shlink .btn{min-height:44px}
+.shsec{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink3);margin:16px 0 6px;display:flex;justify-content:space-between;gap:8px}
+.shcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 12px}
+.shit{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.shit:last-child{border-bottom:none}
+.shit .nm{flex:1;min-width:0}
+.shit .nm b{display:block;font-weight:600;font-size:15px}
+.shit .nm span{display:block;font-size:12px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shtag{font-size:11px;font-weight:600;padding:4px 9px;border-radius:12px;background:var(--primary-soft);color:var(--primary);flex:none}
+.shtag.w{background:#FBEFD5;color:#7A5A12}
+.shtag.ok{background:#E3F2DC;color:#2F6B1F}
+.shtag.bad{background:#F8E0E0;color:#8A2D2D}
+.shct{font-size:13px;font-weight:600;color:var(--primary);flex:none}
+.shsw{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px}
+.swt{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.swt a{font-weight:600;font-size:15px;line-height:1.25}
+.shuse{font-size:13px;color:var(--ink2);margin-top:4px}
+.swb{display:flex;justify-content:flex-end;margin-top:8px}
+.swb .btn{min-height:44px;font-size:14px;padding:0 16px}
+.shok{color:var(--primary);font-weight:600}
+html[data-theme="dark"] .shtag.w{background:#4A3A22;color:#E8C27A}
+html[data-theme="dark"] .shtag.ok{background:#22402B;color:#9BD68A}
+html[data-theme="dark"] .shtag.bad{background:#4A2A2A;color:#E8A0A0}
