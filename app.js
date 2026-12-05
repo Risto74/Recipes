@@ -994,12 +994,13 @@
         if (x.r) {
           inner = '<div class="slot"><a href="#/recipe/' + esc(x.r.id) + '" style="display:flex;flex-direction:column;flex:1"><div class="photo" aria-hidden="true" style="background:' + ph(x.r.id) + '">' +
             esc(x.r.title.charAt(0).toUpperCase()) + imgTag(x.r) + '</div><div class="b"><div class="t">' + esc(x.r.title) + '</div><div class="meta">' + esc(timeText(x.r) || x.r.servings + ' servings') + '</div></div></a>' +
-            '<button class="x" data-act="plan-clear" data-k="' + x.k + '">Remove</button></div>';
+            '<button class="x" data-act="plan-clear" data-k="' + x.k + '" aria-label="Remove ' + esc(x.r.title) + ' from ' + DAYNAMES[i] + '"><span class="xt">Remove</span><span class="xi" aria-hidden="true">\u00D7</span></button></div>';
         } else {
           inner = '<button class="addslot" data-act="plan-add" data-k="' + x.k + '">+ Add dinner</button>';
         }
-        return '<div class="day"><div class="dl' + (x.k === todayKey ? ' today' : '') + '">' + DAYNAMES[i] + ' ' + x.d.getDate() + '</div>' + inner + '</div>';
-      }).join('') + '</div>');
+        return '<div class="day' + (x.r ? '' : ' noslot') + '"><div class="dl' + (x.k === todayKey ? ' today' : '') + '">' + DAYNAMES[i] + ' ' + x.d.getDate() + '</div>' + inner + '</div>';
+      }).join('') + '</div>' +
+      (ui.pToast ? '<div class="ptoast" role="status"><span>' + esc(ui.pToast.msg) + '</span>' + (ui.pToast.k ? '<button type="button" data-act="p-undo">Undo</button>' : '') + '</div>' : ''));
   }
 
   /* ---------- import from screenshots ---------- */
@@ -2867,7 +2868,23 @@
       if (cur.name === 'recipe') { location.hash = '#/plan'; } else { rerender(); }
       return;
     }
-    if (act === 'plan-clear') { delete db.plan[el.getAttribute('data-k')]; save(); rerender(); return; }
+    if (act === 'plan-clear') {
+      var ck = el.getAttribute('data-k');
+      var cr = db.plan[ck] ? byId(db.plan[ck]) : null;
+      delete db.plan[ck]; save();
+      if (cr) {
+        ui.pToast = { msg: 'Removed ' + cr.title, k: ck, id: cr.id };
+        clearTimeout(ui.pToastT);
+        ui.pToastT = setTimeout(function () { ui.pToast = null; if (cur.name === 'plan') { rerender(); } }, 8000);
+      }
+      rerender(); return;
+    }
+    if (act === 'p-undo') {
+      var pt = ui.pToast;
+      clearTimeout(ui.pToastT);
+      if (pt && !db.plan[pt.k] && byId(pt.id)) { db.plan[pt.k] = pt.id; save(); }
+      ui.pToast = null; rerender(); return;
+    }
     if (act === 'wk+') { ui.weekOffset++; rerender(); return; }
     if (act === 'wk-') { ui.weekOffset--; rerender(); return; }
     if (act === 'c-next') { ui.step++; resetTimer(); rerender(); return; }
