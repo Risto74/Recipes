@@ -682,3 +682,10 @@ html[data-theme="dark"] .hero{background:#2C3F46!important;color:rgba(178,215,22
   .cpanel .clist{max-height:14dvh}
   .cook-f .btn,.cook-f .cook-ibtn{height:44px;min-height:44px}
 }
+
+@media (max-width:860px){
+  .cook-f .cprev{order:-1}
+  .cook-f .cook-ibtn{flex-direction:column;gap:0;line-height:1.15;white-space:nowrap}
+  .cook-f .cook-ibtn .cdot{display:none}
+  .cook-f .cook-ibtn .cdn{font-size:12px}
+}

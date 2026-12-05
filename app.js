@@ -953,7 +953,7 @@
         '<button class="btn big tic" data-act="t-reset" aria-label="Reset timer">' + CIC.reset + '</button>' +
         '<button class="btn big tadd" data-act="t-add">+1m</button></div>' : '') +
       '</section><aside class="cook-side"><h3>Ingredients <span class="cdn">' + cookCountText(r) + '</span></h3><ul>' + cookIngItems(r, scale) + '</ul></aside></div>' +
-      '<footer class="cook-f">' + cookPanel(r, st, scale) + '<button type="button" class="btn cook-ibtn' + (ui.cookSheet ? ' open' : '') + '" data-act="cook-sheet" aria-expanded="' + (ui.cookSheet ? 'true' : 'false') + '">Ingredients \u00B7 <span class="cdn">' + cookCountText(r) + '</span></button>' +
+      '<footer class="cook-f">' + cookPanel(r, st, scale) + '<button type="button" class="btn cook-ibtn' + (ui.cookSheet ? ' open' : '') + '" data-act="cook-sheet" aria-expanded="' + (ui.cookSheet ? 'true' : 'false') + '"><span class="cil1">Ingredients</span><span class="cdot"> \u00B7 </span><span class="cdn">' + cookCountText(r) + '</span></button>' +
       '<button class="btn big cprev" data-act="c-prev" aria-label="Previous step"' + (ui.step === 0 ? ' disabled' : '') + '>' + CIC.back + '<span class="cpt">Previous</span></button>' +
       (last ? '<a class="btn primary big" style="flex:2" href="#/recipe/' + esc(r.id) + '">Done</a>' :
         '<button class="btn primary big" style="flex:2" data-act="c-next">Next step</button>') + '</footer></div>';
