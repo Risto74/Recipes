@@ -822,7 +822,7 @@
       listPanel('Types', 'cats', 'The choices shown when you tag a recipe, like Breakfast or Dessert. Rename a type by editing it. Use the arrows to change the order.') +
       listPanel('Cuisines', 'cuisines', 'The cuisine suggestions. A new cuisine you type on a recipe is added here for you.') +
       listPanel('Tags', 'tags', 'Free tags come from your recipes. You can rename or remove them here. Add new ones while editing a recipe.') +
-      '<div class="panel"><h2>Bulk import</h2><p class="note">A one-time import of many recipe links, for example from a Google Keep export.</p><div><a class="btn" href="#/bulk">Open bulk import</a></div></div></div>');
+      '<div class="panel"><h2>Bulk import</h2><p class="note">A one-time import of many recipe links, for example from a Google Keep export.</p><div><a class="btn" href="#/bulk">Open bulk import</a> <a class="btn" href="#/tag">Tag recipes</a></div></div></div>');
   }
 
   function ingItems(r, scale) {
@@ -1845,6 +1845,7 @@
     if (nr.name === 'edit' && r) { return editView(r); }
     if (nr.name === 'settings') { return settingsView(); }
     if (nr.name === 'bulk') { return bulkView(); }
+    if (nr.name === 'tag') { return tagView(); }
     if (nr.name === 'profile') { return profileView(); }
     if (nr.name === 'plan') { return planView(); }
     if (nr.name === 'grocery') { return groceryView(); }
@@ -2193,6 +2194,111 @@
     return shell('settings', h);
   }
 
+
+  /* ---------- Type tagger (imports) ---------- */
+
+  var tg = { filter: 'new', sel: {}, open: {}, skip: {}, off: 0 };
+
+  function tgGuess(r) {
+    var ing = (r.ingredients || []).map(function (i) { return i.n || ''; }).join(' ');
+    var t = String(r.title || '').toLowerCase();
+    var all = t + ' ' + ing.toLowerCase();
+    var meat = /chicken|beef|pork|salmon|shrimp|fish|steak|turkey|lamb|sausage|bacon|tuna|cod|tilapia|ham\b|tofu|meatball|ground beef|brisket|ribs?\b/.test(all);
+    var out = [];
+    function add(c) { if (db.config.cats.indexOf(c) >= 0 && out.indexOf(c) < 0) { out.push(c); } }
+    if (/smoothie|cocktail|lemonade|margarita|latte|punch|sangria|milkshake|\btea\b|cider|mocktail/.test(t)) { add('Drink'); }
+    if (/pancake|waffle|oatmeal|omelet|frittata|granola|breakfast|french toast|scramble|hash brown|overnight oats|crepe|quiche|shakshuka/.test(t)) { add('Breakfast'); }
+    if (/muffin|scone|biscuit|bread|loaf|bagel|focaccia|roll\b|rolls\b|cookie|brownie|(?:^|[^n])cake|pie\b|cobbler|galette|cinnamon/.test(t) && !meat) { add('Baking'); }
+    if (/muffin|scone|pancake|waffle|bagel/.test(t)) { add('Breakfast'); }
+    if (/(?:^|[^n])cake|cookie|brownie|ice cream|pudding|cobbler|cheesecake|fudge|truffle|mousse|crisp\b|tart\b|pie\b|dessert|sorbet|custard|bars\b|candy|frosting/.test(t)) { add('Dessert'); }
+    if (/\bdip\b|hummus|guacamole|salsa|bruschetta|wings|deviled|stuffed mushroom|skewer|appetizer|nachos|spring roll/.test(t)) { add('Appetizer'); }
+    if (/trail mix|energy bite|popcorn|snack|granola bar|roasted chickpea/.test(t)) { add('Snack'); }
+    if (/sandwich|wrap\b|panini|burger|quesadilla|taco|ramen|grilled cheese|sub\b|bowl\b/.test(t)) { add('Lunch'); }
+    if (/soup|salad|chowder|bisque/.test(t)) { add('Lunch'); if (/chowder|stew|bisque|chili/.test(t) || meat) { add('Dinner'); } }
+    if (/slaw|mashed|pilaf|roasted (potato|vegetable|carrot|broccoli|asparagus)|side\b|green beans|cornbread|stuffing/.test(t) && !meat) { add('Side'); }
+    if (!out.length) {
+      if (meat || /pasta|gnocchi|lasagna|curry|casserole|chili|stew|roast|noodle|risotto|enchilada|pizza|stir.?fry|bake\b|skillet|tikka|fajita|spaghetti|mac and cheese|pot pie/.test(t)) { add('Dinner'); }
+      else if (/flour/.test(all) && /sugar/.test(all)) { add('Baking'); }
+    }
+    if (!out.length) { add('Dinner'); }
+    return out;
+  }
+
+  function tgImports() {
+    return db.recipes.filter(function (r) { return (r.tags || []).indexOf('Keep import') >= 0; });
+  }
+
+  function tgList() {
+    var imp = tgImports();
+    if (tg.filter === 'all') { return imp.slice(tg.off, tg.off + 10); }
+    var un = imp.filter(function (r) { return !(r.cat && r.cat.length) && !tg.skip[r.id]; });
+    if (tg.filter === 'guess') { un = un.filter(function (r) { return tgGuess(r).indexOf('Dinner') >= 0; }); }
+    return un.slice(0, 10);
+  }
+
+  function tgCard(r) {
+    if (!tg.sel[r.id]) { tg.sel[r.id] = (r.cat && r.cat.length) ? r.cat.slice() : tgGuess(r); tg.sel['g:' + r.id] = (r.cat && r.cat.length) ? [] : tgGuess(r); }
+    var sel = tg.sel[r.id];
+    var guess = tg.sel['g:' + r.id] || [];
+    var cats = db.config.cats;
+    var vis = tg.open[r.id] ? cats : cats.slice(0, 5).concat(cats.slice(5).filter(function (c) { return sel.indexOf(c) >= 0; }));
+    var hidden = cats.length - vis.length;
+    var hint = (r.ingredients || []).filter(function (i) { return i.n; }).slice(0, 4).map(function (i) { return i.n; }).join(', ');
+    var chips = vis.map(function (c) {
+      var on = sel.indexOf(c) >= 0;
+      var g = on && guess.indexOf(c) >= 0;
+      return '<button type="button" class="tgc' + (on ? ' on' : '') + (g ? ' g' : '') + '" data-act="tg-chip" data-id="' + esc(r.id) + '" data-v="' + esc(c) + '" aria-pressed="' + on + '">' + esc(c) + '</button>';
+    }).join('');
+    if (hidden > 0) { chips += '<button type="button" class="tgc more" data-act="tg-more" data-id="' + esc(r.id) + '">+' + hidden + '</button>'; }
+    else if (tg.open[r.id] && cats.length > 5) { chips += '<button type="button" class="tgc more" data-act="tg-more" data-id="' + esc(r.id) + '">Less</button>'; }
+    return '<div class="tgcard"><a class="tgt" href="#/recipe/' + esc(r.id) + '">' + esc(r.title || '(no name)') + '</a><div class="tgs">' + esc(hint) + '</div><div class="tgch">' + chips + '</div></div>';
+  }
+
+  function tagView() {
+    var imp = tgImports();
+    var done = imp.filter(function (r) { return r.cat && r.cat.length; }).length;
+    var list = tgList();
+    var cards = list.map(tgCard);
+    var ready = list.filter(function (r) { return (tg.sel[r.id] || []).length; }).length;
+    var flt = [['new', 'Not tagged'], ['guess', 'Guessed dinner'], ['all', 'All imports']].map(function (f) {
+      return '<button type="button" class="tgf' + (tg.filter === f[0] ? ' on' : '') + '" data-act="tg-filter" data-v="' + f[0] + '">' + f[1] + '</button>';
+    }).join('');
+    var pct = imp.length ? Math.round(done * 100 / imp.length) : 0;
+    var h = '<div class="gtop"><a class="btn" href="#/settings" aria-label="Back to settings">' + CIC.back + '</a><div class="gttl"><h1>Tag recipes</h1><span>' + done + ' done · ' + (imp.length - done) + ' left</span></div></div>' +
+      '<div class="tgprog"><i style="width:' + pct + '%"></i></div><div class="tgflt">' + flt + '</div>';
+    if (!imp.length) { h += '<p class="note">No imported recipes yet.</p>'; }
+    else if (!list.length) { h += '<p class="note">' + (tg.filter === 'all' ? 'End of the list.' : 'Nothing left here. Try another filter.') + '</p>'; }
+    else {
+      h += '<p class="note tgleg">Dashed outline is my guess. Tap to change. Open a title to see the full recipe.</p>' + cards.join('') +
+        '<div class="gbar"><button type="button" class="btn primary" data-act="tg-ok"' + (ready ? '' : ' disabled') + '>Confirm these ' + ready + '</button><button type="button" class="btn" data-act="tg-skip">Skip</button></div>';
+    }
+    return shell('settings', '<div class="tgwrap">' + h + '</div>');
+  }
+
+  function tagAct(act, el) {
+    var id = el.getAttribute('data-id');
+    var v = el.getAttribute('data-v');
+    var i;
+    if (act === 'tg-filter') { tg.filter = v; tg.off = 0; rerender(); return; }
+    if (act === 'tg-more') { tg.open[id] = !tg.open[id]; rerender(); return; }
+    if (act === 'tg-chip') {
+      var a = tg.sel[id] || [];
+      i = a.indexOf(v);
+      if (i >= 0) { a.splice(i, 1); } else { a.push(v); }
+      tg.sel[id] = a; rerender(); return;
+    }
+    var list = tgList();
+    if (act === 'tg-ok') {
+      list.forEach(function (r) {
+        var a2 = tg.sel[r.id] || [];
+        if (a2.length) { r.cat = db.config.cats.filter(function (c) { return a2.indexOf(c) >= 0; }); } else { tg.skip[r.id] = 1; }
+      });
+      save();
+    } else { list.forEach(function (r) { tg.skip[r.id] = 1; }); }
+    if (tg.filter === 'all') { tg.off += 10; }
+    rerender(); window.scrollTo(0, 0);
+  }
+
   /* ---------- list editing ---------- */
 
   function cfgRemove(kind, v) {
@@ -2411,6 +2517,7 @@
       return;
     }
     if (/^g-/.test(act)) { groceryAct(act, el); return; }
+    if (/^tg-/.test(act)) { tagAct(act, el); return; }
     if (act === 'cook-sheet') { ui.cookSheet = !ui.cookSheet; rerender(); return; }
     if (act === 'cook-all') { ui.cookAll = el.getAttribute('data-v') === '1'; rerender(); return; }
     if (act === 'ing-tick') {
