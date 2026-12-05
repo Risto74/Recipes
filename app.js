@@ -1071,7 +1071,7 @@
         return fnError(res.error).then(function (m) { shotUi.msg = m; rerender(); });
       }
       var rec = res.data.recipe;
-      ui.reorder = false; ui.focusRow = null;
+      ui.reorder = false; ui.sreorder = false; ui.focusRow = null;
       var d = linkDraft(rec, 'screenshots', (ui.draft && ui.draft.cat) || []);
       d.src = ''; d.img = ''; d.shots = true; d.pick = null; d.unclear = rec.unclear || [];
       d.original = 'Read from ' + shotUi.list.length + ' screenshot(s)\n\n' + (rec.title || '') + '\n\nIngredients\n' + (rec.ingredients || []).join('\n') + '\n\nInstructions\n' + (rec.steps || []).join('\n');
@@ -1179,9 +1179,12 @@
     var joined = 0;
     L.forEach(function (x) { if (!x.h) { joined += (x.t.match(/STEP\s*\d+\s*:/g) || []).length; } });
     var count = L.filter(function (x) { return !x.h; }).length;
-    var out = '<div class="rowlab"><div class="lab">Steps</div><span class="note" style="margin:0">' + count + (count === 1 ? ' step' : ' steps') + '</span></div>' +
-      '<p class="note" style="margin-top:0">Press Enter inside a step to split it there. Pasting several lines makes several steps. Use the three dots on a step to add a step above or below it.</p>';
-    if (joined > 0) {
+    var sre = !!ui.sreorder;
+    var out = '<div class="rowlab"><div class="lab">Steps</div><div class="sright"><span class="note" style="margin:0">' + count + (count === 1 ? ' step' : ' steps') + '</span>' +
+      '<button type="button" class="btn" data-act="s-reorder">' + (sre ? 'Done' : 'Reorder') + '</button></div></div>' +
+      '<p class="note" style="margin-top:0">' + (sre ? 'Drag a handle to move a step, or use the arrows. Tap Done when finished.' : 'Enter splits a step. Use the three dots to add, join or move a step.') + '</p>';
+    if (sre) { /* no join banner while reordering */ }
+    else if (joined > 0) {
       out += '<div class="sjoin"><div><b>' + joined + (joined === 1 ? ' step looks' : ' steps look') + ' joined together.</b> The text has markers like "STEP 2:" in the middle of a step.</div>' +
         '<button type="button" class="btn primary" data-act="s-split">Split at STEP markers</button></div>';
     } else if (d.stepMsg) {
@@ -1191,13 +1194,20 @@
       if (!x.h) { num++; }
       var nx = L[n + 1];
       var label = x.h ? 'Heading' : 'Step ' + num;
-      out += '<div class="scard' + (x.h ? ' hd' : '') + '"><div class="schead"><span class="snum">' + (x.h ? 'H' : num) + '</span><span class="slabel">' + label + '</span>' +
-        '<button type="button" class="rowx" data-act="s-up" data-n="' + n + '" aria-label="Move up"' + (n === 0 ? ' disabled' : '') + '>\u25B2</button>' +
-        '<button type="button" class="rowx" data-act="s-down" data-n="' + n + '" aria-label="Move down"' + (n === L.length - 1 ? ' disabled' : '') + '>\u25BC</button>' +
-        '<button type="button" class="rowx" data-act="s-menu" data-n="' + n + '" aria-label="Actions for ' + label + '" aria-haspopup="menu" aria-expanded="' + (d.smenu === n) + '">\u22EE</button></div>' +
-        '<textarea class="inp sbox" rows="2" data-sf="' + n + '" aria-label="' + label + ' text" placeholder="' + (x.h ? 'Heading, like For the sauce' : 'Type the step') + '">' + esc(x.t) + '</textarea>';
+      if (sre) {
+        out += '<div class="srow' + (x.h ? ' hd' : '') + '" data-sri="' + n + '"><button type="button" class="grip" data-sgrip="' + n + '" aria-label="Drag ' + label + ' to move">⠿</button>' +
+          '<span class="snum">' + (x.h ? 'H' : num) + '</span><span class="rtext">' + esc(x.t || '(empty)') + '</span>' +
+          '<button type="button" class="rowx sm" data-act="s-up" data-n="' + n + '" aria-label="Move ' + label + ' up"' + (n === 0 ? ' disabled' : '') + '>▲</button>' +
+          '<button type="button" class="rowx sm" data-act="s-down" data-n="' + n + '" aria-label="Move ' + label + ' down"' + (n === L.length - 1 ? ' disabled' : '') + '>▼</button></div>';
+        return;
+      }
+      out += '<div class="scard' + (x.h ? ' hd' : '') + '"><span class="snum">' + (x.h ? 'H' : num) + '</span>' +
+        '<textarea class="inp sbox" rows="1" data-sf="' + n + '" aria-label="' + label + ' text" placeholder="' + (x.h ? 'Heading, like For the sauce' : 'Type the step') + '">' + esc(x.t) + '</textarea>' +
+        '<button type="button" class="rowx sdots" data-act="s-menu" data-n="' + n + '" aria-label="Actions for ' + label + '" aria-haspopup="menu" aria-expanded="' + (d.smenu === n) + '">⋮</button>';
       if (d.smenu === n) {
         out += '<div class="smback" data-act="s-menu-close"></div><div class="smenu" role="menu">' +
+          '<button type="button" role="menuitem" data-act="s-up" data-n="' + n + '"' + (n === 0 ? ' disabled' : '') + '>Move up</button>' +
+          '<button type="button" role="menuitem" data-act="s-down" data-n="' + n + '"' + (n === L.length - 1 ? ' disabled' : '') + '>Move down</button>' +
           '<button type="button" role="menuitem" data-act="s-add-above" data-n="' + n + '">Add step above</button>' +
           '<button type="button" role="menuitem" data-act="s-add-below" data-n="' + n + '">Add step below</button>' +
           '<button type="button" role="menuitem" data-act="s-join" data-n="' + n + '"' + ((x.h || !nx || nx.h) ? ' disabled' : '') + '>Join with next step</button>' +
@@ -1206,6 +1216,7 @@
       }
       out += '</div>';
     });
+    if (sre) { return out; }
     return out + '<div class="actions"><button type="button" class="btn" data-act="s-addend">+ Step</button><button type="button" class="btn" data-act="s-addhead">+ Heading</button></div>';
   }
 
@@ -1234,6 +1245,7 @@
     d.smenu = null;
     if (act === 's-menu') { d.smenu = n; keep = true; }
     else if (act === 's-menu-close') { /* closed above */ }
+    else if (act === 's-reorder') { ui.sreorder = !ui.sreorder; }
     else if (act === 's-up' && n > 0) { var a = L[n - 1]; L[n - 1] = L[n]; L[n] = a; }
     else if (act === 's-down' && n < L.length - 1) { var b = L[n + 1]; L[n + 1] = L[n]; L[n] = b; }
     else if (act === 's-add-above') { L.splice(n, 0, { h: false, t: '' }); d.focusStep = n; }
@@ -1870,7 +1882,7 @@
     if (nr.name !== 'edit' && ui.editId) { ui.draft = null; ui.editId = null; }
     if (nr.name === 'edit') {
       var er = byId(nr.id);
-      if (er && ui.editId !== nr.id) { ui.draft = draftFrom(er); ui.editId = nr.id; ui.reorder = false; ui.focusRow = null; }
+      if (er && ui.editId !== nr.id) { ui.draft = draftFrom(er); ui.editId = nr.id; ui.reorder = false; ui.sreorder = false; ui.focusRow = null; }
     }
     cur = nr;
     document.getElementById('app').innerHTML = view(nr);
@@ -1898,7 +1910,7 @@
   }
 
   function startDraft(text) {
-    ui.reorder = false;
+    ui.reorder = false; ui.sreorder = false;
     ui.focusRow = null;
     ui.draft = textDraft(text);
   }
@@ -1913,7 +1925,7 @@
   }
 
   function startLinkDraft(rec, source) {
-    ui.reorder = false;
+    ui.reorder = false; ui.sreorder = false;
     ui.focusRow = null;
     ui.draft = linkDraft(rec, source, (ui.draft && ui.draft.cat) || []);
   }
@@ -2565,11 +2577,20 @@
     ui.focusRow = to;
   }
 
+  function moveStep(from, to) {
+    var d = ui.draft;
+    var L = stepItems(d);
+    if (from === to || from < 0 || to < 0 || from >= L.length || to >= L.length) { return; }
+    var it = L.splice(from, 1)[0];
+    L.splice(to, 0, it);
+    syncSteps(d);
+  }
+
   var drag = null;
   var press = null;
 
   function clearMarks() {
-    Array.prototype.forEach.call(document.querySelectorAll('.rrow'), function (r) { r.classList.remove('dropmark-up'); r.classList.remove('dropmark-down'); });
+    Array.prototype.forEach.call(document.querySelectorAll('.rrow, .srow'), function (r) { r.classList.remove('dropmark-up'); r.classList.remove('dropmark-down'); });
   }
 
   function dragMove(ev) {
@@ -2592,13 +2613,26 @@
     if (!drag) { return; }
     var d = drag;
     drag = null;
-    if (d.to !== d.n) { moveRow(d.n, d.to); }
+    if (d.to !== d.n) { if (d.kind === 's') { moveStep(d.n, d.to); } else { moveRow(d.n, d.to); } }
     rerender();
   }
 
   document.addEventListener('pointerdown', function (ev) {
     ui.lastPtr = ev.pointerType || '';
     var t = ev.target;
+    var sg = t.closest ? t.closest('[data-sgrip]') : null;
+    if (sg && ui.sreorder && ui.draft) {
+      var srows = Array.prototype.slice.call(document.querySelectorAll('.srow'));
+      var sn2 = +sg.getAttribute('data-sgrip');
+      drag = {
+        kind: 's', n: sn2, to: sn2, row: srows[sn2], rows: srows, startY: ev.clientY, startScroll: window.pageYOffset,
+        mids: srows.map(function (r) { var b = r.getBoundingClientRect(); return b.top + b.height / 2; })
+      };
+      srows[sn2].classList.add('dragging');
+      try { sg.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      ev.preventDefault();
+      return;
+    }
     var g = t.closest ? t.closest('[data-grip]') : null;
     if (g && ui.reorder && ui.draft) {
       var rows = Array.prototype.slice.call(document.querySelectorAll('.rrow'));
@@ -2962,7 +2996,7 @@
       });
       return;
     }
-    if (act === 'i-back') { ui.draft = null; ui.reorder = false; rerender(); return; }
+    if (act === 'i-back') { ui.draft = null; ui.reorder = false; ui.sreorder = false; rerender(); return; }
     if (act === 'i-cancel') { if (!ui.editId) { ui.draft = null; } return; }
     if (act === 'i-save') { saveDraft(); return; }
     if (act === 'dcat' && ui.draft) {
