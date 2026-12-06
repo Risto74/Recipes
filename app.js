@@ -3750,20 +3750,32 @@
     });
   }
 
+  var CAMSVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>';
+
   function photoBar(r) {
     var has = !!(r.photo || r.img);
     var busy = photoUi.busy === r.id;
     var dis = busy ? ' disabled' : '';
     var touch = (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) || ('ontouchstart' in window);
-    return '<div class="photobar">' +
-      (touch ? '<button class="btn" data-act="photo-pick" data-cam="1"' + dis + '>Take photo</button>' : '') +
-      '<button class="btn" data-act="photo-pick"' + dis + '>' + (busy ? 'Saving photo...' : (has ? 'Change photo' : 'Choose photo')) + '</button>' +
-      '<button class="btn" data-act="photo-find" data-id="' + esc(r.id) + '"' + dis + '>Find photo</button>' +
-      (has ? '<button class="btn" data-act="photo-del" data-id="' + esc(r.id) + '"' + dis + '>Remove photo</button>' : '') +
-      '</div>' + (photoUi.msg ? '<p class="note warn">' + esc(photoUi.msg) + '</p>' : '') + findPanel(r) +
+    var menu = '<div class="pmenu" role="menu">' +
+      (touch ? '<button class="btn" role="menuitem" data-act="photo-pick" data-cam="1"' + dis + '>Take photo</button>' : '') +
+      '<button class="btn" role="menuitem" data-act="photo-pick"' + dis + '>' + (has ? 'Change photo' : 'Choose photo') + '</button>' +
+      '<button class="btn" role="menuitem" data-act="photo-find" data-id="' + esc(r.id) + '"' + dis + '>Find photo</button>' +
+      (has ? '<button class="btn danger" role="menuitem" data-act="photo-del" data-id="' + esc(r.id) + '"' + dis + '>Remove photo</button>' : '') +
+      '</div>';
+    var body = (busy ? '<p class="note">Saving photo...</p>' : '') + (photoUi.msg ? '<p class="note warn">' + esc(photoUi.msg) + '</p>' : '') + findPanel(r);
+    return '<div class="photoctl"><div class="pcam"><button type="button" class="pcamb" aria-label="Photo options" aria-haspopup="menu"' + dis + '>' + CAMSVG + '</button>' + menu + '</div></div>' +
+      (body ? '<div class="pbody">' + body + '</div>' : '') +
       '<input type="file" accept="image/*" id="pfile" hidden data-photo="' + esc(r.id) + '">' +
       '<input type="file" accept="image/*" capture="environment" id="pfilecam" hidden data-photo="' + esc(r.id) + '">';
   }
+
+  document.addEventListener('click', function (e) {
+    var open = document.querySelectorAll('.pcam.open');
+    var b = e.target.closest ? e.target.closest('.pcamb') : null;
+    if (b) { var box = b.parentNode; var was = box.classList.contains('open'); for (var i = 0; i < open.length; i++) { open[i].classList.remove('open'); } if (!was) { box.classList.add('open'); } return; }
+    for (var k = 0; k < open.length; k++) { open[k].classList.remove('open'); }
+  });
 
   /* ---------- cloud sync (Supabase) ---------- */
 

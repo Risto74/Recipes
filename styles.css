@@ -410,7 +410,7 @@ ul.flags{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap
 /* ===== Phone Recipe page + Cooking mode (Look C, CSS only) ===== */
 @media (max-width:860px){
   .detail{gap:16px}
-  .detail .left{width:100%;gap:14px}
+  .detail .left{width:100%;gap:14px;--lg:14px}
   .detail .right{min-width:0;width:100%;gap:16px}
   .detail .back{align-self:stretch;background:var(--x-hdr);color:#fff;margin:-18px -16px 0;padding:0 16px;min-height:56px;font-size:16px;font-weight:700}
   .detail .back svg{width:22px;height:22px}
@@ -458,7 +458,6 @@ ul.flags{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap
   .photobar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .photobar .btn{min-height:44px;padding:0 8px;font-size:14px;justify-content:center}
   .nav{padding-bottom:20px}
-  .detail .photobar{order:1}
 }
 
 /* ===== Steps editor cards ===== */
@@ -888,3 +887,14 @@ html[data-theme="dark"] .fit-over{background:#4a1f1b;color:#f2a79e}
 .sugg small{font-size:11px;color:var(--ink2)}
 .sugg .btn{flex:none}
 .panel .row .sp{flex:1}
+
+/* photo: one camera icon on the photo, menu opens below it */
+.detail .left{--lg:18px}
+.photoctl{position:relative;height:0;margin-top:calc(-1 * var(--lg));z-index:5}
+.pcam{position:absolute;right:12px;top:-52px}
+.pcamb{width:40px;height:40px;border-radius:50%;border:1px solid var(--line2);background:var(--card);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.pcamb:disabled{opacity:.5}
+.pmenu{display:none;position:absolute;right:0;top:46px;min-width:170px;background:var(--card);border:1px solid var(--line2);border-radius:14px;padding:6px;box-shadow:0 6px 20px rgba(0,0,0,.25);flex-direction:column;gap:2px}
+.pcam.open .pmenu{display:flex}
+.pmenu .btn{justify-content:flex-start;border:0;background:none;min-height:44px;padding:0 12px;font-size:15px;width:100%}
+.pmenu .btn.danger{color:var(--x-red,#b3261e)}
