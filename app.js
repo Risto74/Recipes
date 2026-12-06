@@ -692,7 +692,7 @@
       return '<a class="card" href="#/recipe/' + esc(r.id) + '"><div class="photo" aria-hidden="true" style="background:' + ph(r.id) + '">' +
         esc(r.title.charAt(0).toUpperCase()) + imgTag(r) + '</div><div class="body">' +
         (kind ? '<div class="kind">' + esc(kind) + '</div>' : '') +
-        '<div class="t">' + esc(r.title) + '</div><div class="meta">' + esc(metaText(r)) + '</div>' + sugarChip(r) + flagChip(r) + '</div></a>';
+        '<div class="t">' + esc(r.title) + '</div><div class="meta">' + esc(metaText(r)) + '</div>' + sugarChip(r) + fitChip(r) + '</div></a>';
     }).join('');
   }
 
@@ -2391,6 +2391,47 @@
     next();
   }
 
+  /* ---------- fill in saturated fat for foods matched before it was tracked ---------- */
+  var sf = { run: false, msg: '', done: 0, total: 0 };
+  function sfFoods(cb) {
+    db.recipes.forEach(function (r) {
+      Object.keys(r.nm || {}).forEach(function (k) {
+        var m = r.nm[k];
+        [m.food].concat(m.alts || []).forEach(function (f) { if (f && f.per100g && f.per100g.satfat === undefined) { cb(f); } });
+      });
+    });
+  }
+  function sfNeed() {
+    var ids = {};
+    sfFoods(function (f) { ids[f.fdcId] = 1; });
+    return Object.keys(ids).map(Number);
+  }
+  function sfRun() {
+    if (sf.run) { return; }
+    if (!sb || !cloud.user) { sf.msg = 'Sign in under Settings first.'; rerender(); return; }
+    var ids = sfNeed();
+    sf.run = true; sf.msg = ''; sf.done = 0; sf.total = ids.length; rerender();
+    var chunks = [];
+    for (var i = 0; i < ids.length; i += 20) { chunks.push(ids.slice(i, i + 20)); }
+    var n = 0;
+    function next() {
+      if (n >= chunks.length) { sf.run = false; sf.msg = sfNeed().length ? sfNeed().length + ' foods could not be filled in. They stay as they are.' : 'Done. Saturated fat is filled in.'; rerender(); return; }
+      var part = chunks[n++];
+      sb.functions.invoke(NUTRI_FN, { body: { fdcIds: part } }).then(function (res) {
+        if (res.error || !res.data) {
+          return fnError(res.error).then(function (msg) { sf.run = false; sf.msg = 'Paused: ' + msg + (/\.$/.test(msg) ? '' : '.') + ' Tap again to continue.'; rerender(); });
+        }
+        var got = {};
+        (res.data.foods || []).forEach(function (f) { if (f && f.per100g) { got[f.fdcId] = f.per100g.satfat == null ? null : f.per100g.satfat; } });
+        part.forEach(function (id) { if (got[id] === undefined) { got[id] = undefined; } });
+        sfFoods(function (f) { if (got[f.fdcId] !== undefined) { f.per100g.satfat = got[f.fdcId]; } });
+        sf.done += part.length; save(); rerender();
+        setTimeout(next, 600);
+      });
+    }
+    next();
+  }
+
   function nutriBatchView() {
     var todo = nbTodo().length;
     var imp = db.recipes.filter(function (r) { return (r.tags || []).indexOf('Keep import') >= 0; }).length;
@@ -2401,6 +2442,13 @@
       (nb.msg ? '<p class="note warn">' + esc(nb.msg) + '</p>' : '') +
       '<div class="photobar">' + (nb.run ? '<button class="btn" data-act="nb-stop">Stop</button>' :
         (todo ? '<button class="btn" data-act="nb-test">Run next 10</button><button class="btn" data-act="nb-all">Run all remaining</button>' : '')) + '</div></div>';
+    var sfn = sfNeed().length;
+    if (sfn || sf.msg || sf.run) {
+      h += '<div class="panel"><h2>Saturated fat</h2><p class="note">' + (sfn ? sfn + ' matched foods have no saturated fat value yet. This fills it in from USDA in a few requests, without re-matching your recipes.' : 'All matched foods have a saturated fat value.') + '</p>' +
+        (sf.run ? '<p class="note">Working... ' + sf.done + ' of ' + sf.total + ' foods</p>' : '') +
+        (sf.msg ? '<p class="note warn">' + esc(sf.msg) + '</p>' : '') +
+        (!sf.run && sfn ? '<div class="photobar"><button class="btn primary" data-act="sf-run">Fill in saturated fat</button></div>' : '') + '</div>';
+    }
     if (fl.length) {
       h += '<div class="panel"><h2>Worth a look (' + fl.length + ')</h2><p class="note">Open a recipe, then tap Review ingredients.</p><ul class="blist">' + fl.map(function (r) {
         return '<li><a href="#/recipe/' + esc(r.id) + '">' + esc(r.title) + '</a><span class="note"> ' + r.n + ' to check</span></li>';
@@ -2800,6 +2848,19 @@
     if (act === 'fsheet') { ui.fsheet = true; rerender(); return; }
     if (act === 'fsheet-close') { ui.fsheet = false; rerender(); return; }
     if (act === 'clear-filters') { ui.fCat = 'All'; ui.fCuisine = 'All'; ui.fTag = 'All'; rerender(); return; }
+    if (act === 'preset') {
+      var pid = el.getAttribute('data-id'), ps = pf(); if (!ps.presets) { ps.presets = []; }
+      var pix = ps.presets.indexOf(pid); if (pix >= 0) { ps.presets.splice(pix, 1); } else { ps.presets.push(pid); }
+      save(); rerender(); return;
+    }
+    if (act === 'sugg-use') {
+      var sk2 = el.getAttribute('data-k'), pu = pf();
+      var LU = LIMITS.filter(function (x) { return x.k === sk2; })[0];
+      var sgu = suggestFor(LU, pu);
+      if (sgu) { pu.limits[sk2] = sgu.v; if (!pu.meals) { pu.meals = {}; } pu.meals[sk2] = []; save(); rerender(); }
+      return;
+    }
+    if (act === 'sf-run') { sfRun(); return; }
     if (act === 'lim-ap') { var ak2 = el.getAttribute('data-k'); ui.limOpen = ui.limOpen === ak2 ? null : ak2; rerender(); return; }
     if (act === 'lim-meal') {
       var mk = el.getAttribute('data-k'), mm = el.getAttribute('data-m');
@@ -3094,9 +3155,9 @@
   /* ---------- nutrition (USDA through the Supabase function) ---------- */
 
   var NUTRI_FN = 'smooth-responder';
-  var NKEYS = ['kcal', 'sugars', 'carbs', 'protein', 'fat', 'fiber', 'sodium'];
-  var NLABEL = { kcal: 'Calories', sugars: 'Total sugars', carbs: 'Carbs', protein: 'Protein', fat: 'Fat', fiber: 'Fiber', sodium: 'Sodium' };
-  var NUNIT = { kcal: '', sugars: ' g', carbs: ' g', protein: ' g', fat: ' g', fiber: ' g', sodium: ' mg' };
+  var NKEYS = ['kcal', 'sugars', 'carbs', 'protein', 'fat', 'satfat', 'fiber', 'sodium'];
+  var NLABEL = { kcal: 'Calories', sugars: 'Total sugars', carbs: 'Carbs', protein: 'Protein', fat: 'Fat', satfat: 'Saturated fat', fiber: 'Fiber', sodium: 'Sodium' };
+  var NUNIT = { kcal: '', sugars: ' g', carbs: ' g', protein: ' g', fat: ' g', satfat: ' g', fiber: ' g', sodium: ' mg' };
   var MASS = { g: 1, gram: 1, grams: 1, kg: 1000, oz: 28.3495, ounce: 28.3495, ounces: 28.3495, lb: 453.592, lbs: 453.592, pound: 453.592, pounds: 453.592 };
   var VOL = { tsp: 4.92892, teaspoon: 4.92892, teaspoons: 4.92892, tbsp: 14.7868, tablespoon: 14.7868, tablespoons: 14.7868, cup: 236.588, cups: 236.588,
     c: 236.588, ml: 1, l: 1000, liter: 1000, liters: 1000, pint: 473.176, pints: 473.176, quart: 946.353, quarts: 946.353 };
@@ -3161,7 +3222,8 @@
     var nm = r.nm || {};
     var tot = {};
     var miss = {};
-    NKEYS.forEach(function (k) { tot[k] = 0; miss[k] = false; });
+    var have = {};
+    NKEYS.forEach(function (k) { tot[k] = 0; miss[k] = false; have[k] = 0; });
     var out = { used: 0, est: 0, total: 0, unconv: [], items: [], calcKcal: false, matched: 0 };
     r.ingredients.forEach(function (ing, idx) {
       if (ing.h != null) { return; }
@@ -3176,13 +3238,14 @@
       if (m.food.per100g.kcalCalculated) { out.calcKcal = true; }
       NKEYS.forEach(function (k) {
         var v = m.food.per100g[k];
-        if (v == null) { miss[k] = true; } else { tot[k] += v * res.g / 100; }
+        if (v == null) { miss[k] = true; } else { tot[k] += v * res.g / 100; have[k]++; }
       });
     });
     var sv = r.servings || 1;
     out.per = {};
     NKEYS.forEach(function (k) { out.per[k] = tot[k] / sv; });
     out.miss = miss;
+    out.have = have;
     return out;
   }
 
@@ -3210,14 +3273,15 @@
         '<div class="row"><button class="btn primary" data-act="nutri-go" data-id="' + esc(r.id) + '"' + (n.busy ? ' disabled' : '') + '>' + (n.busy && n.id === r.id ? 'Matching ingredients...' : 'Calculate nutrition') + '</button></div></section>';
     }
     var c = calcNutrition(r);
-    var cells = NKEYS.map(function (k) {
+    var cells = NKEYS.filter(function (k) { return !(k === 'satfat' && !c.have.satfat); }).map(function (k) {
       return '<div class="ncell"><b>' + fmtN(k, c.per[k]) + '</b><span>' + NLABEL[k] + (NUNIT[k] ? ' (' + NUNIT[k].trim() + ')' : '') + '</span></div>';
     }).join('');
     var notes = [];
     notes.push('Based on ' + c.used + ' of ' + c.total + ' ingredients.');
     if (c.est) { notes.push(c.est + ' amount' + (c.est > 1 ? 's are' : ' is') + ' estimated.'); }
     if (c.unconv.length) { notes.push('Not counted: ' + c.unconv.slice(0, 4).join(', ') + (c.unconv.length > 4 ? ' and ' + (c.unconv.length - 4) + ' more' : '') + '.'); }
-    var gaps = NKEYS.filter(function (k) { return c.miss[k]; }).map(function (k) { return NLABEL[k].toLowerCase(); });
+    if (c.used && !c.have.satfat) { notes.push('Saturated fat is not loaded for this recipe yet. Use Fill in saturated fat under Settings, Nutrition batch.'); }
+    var gaps = NKEYS.filter(function (k) { return c.miss[k] && (k !== 'satfat' || c.have.satfat); }).map(function (k) { return NLABEL[k].toLowerCase(); });
     if (gaps.length) { notes.push('Some foods have no USDA value for ' + gaps.join(', ') + ', so those may be higher.'); }
     if (c.calcKcal) { notes.push('Some calories are calculated from protein, carbs and fat.'); }
     var pending = r.ingredients.filter(function (i) { return i.h == null && i.q != null && !r.nm[nkey(i.n)]; }).length;
@@ -3360,6 +3424,7 @@
     { k: 'sugars', label: 'Total sugars', unit: 'g', dir: 'max', hint: '' },
     { k: 'kcal', label: 'Calories', unit: '', dir: 'max', hint: '' },
     { k: 'sodium', label: 'Sodium', unit: 'mg', dir: 'max', hint: '' },
+    { k: 'satfat', label: 'Saturated fat', unit: 'g', dir: 'max', hint: '' },
     { k: 'protein', label: 'Protein', unit: 'g', dir: 'min', hint: '' }
   ];
   var DEF_AVOID = ['deep fry', 'deep fried', 'deep frying', 'battered', 'breaded', 'raw broccoli', 'raw cauliflower', 'raw cabbage', 'raw kale', 'coleslaw'];
@@ -3367,7 +3432,7 @@
   function profile() {
     var p = db.config.profile;
     if (p && p.limits && p.avoid) { return p; }
-    return { limits: { netcarbs: 20, sugars: null, kcal: null, sodium: null, protein: null }, avoid: DEF_AVOID.slice(), confirmed: false };
+    return { limits: { netcarbs: 20, sugars: null, kcal: null, sodium: null, satfat: null, protein: null }, avoid: DEF_AVOID.slice(), confirmed: false };
   }
   function pf() {
     if (!db.config.profile || !db.config.profile.limits) { db.config.profile = profile(); }
@@ -3389,7 +3454,7 @@
 
   function plain(t) { return ' ' + String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' '; }
 
-  function flagsOf(r) {
+  function flagsDetail(r) {
     var p = profile();
     var out = [];
     var c = hasNutri(r) ? calcNutrition(r) : null;
@@ -3399,27 +3464,59 @@
         var lim = p.limits[L.k];
         if (lim == null || isNaN(lim)) { return; }
         if (!mealApplies(limMeals(p, L), r)) { return; }
+        if (c.have && c.have[L.k] === 0) { out.push({ t: 'gap', m: L.label + ' is not loaded for this recipe, so it was not checked.' }); return; }
         var v = L.k === 'netcarbs' ? Math.max(0, (c.per.carbs || 0) - (c.per.fiber || 0)) : c.per[L.k];
         if (v == null) { return; }
         var shown = Math.round(v * 10) / 10;
-        if (L.dir === 'max' && v > lim) { out.push(L.label + ' is ' + shown + (L.unit ? ' ' + L.unit : '') + ' per serving, over your limit of ' + lim + inc + '.'); }
-        if (L.dir === 'min' && v < lim && !c.miss[L.k]) { out.push(L.label + ' is ' + shown + (L.unit ? ' ' + L.unit : '') + ' per serving, under your minimum of ' + lim + inc + '.'); }
+        if (L.dir === 'max' && v > lim) { out.push({ t: 'over', m: L.label + ' is ' + shown + (L.unit ? ' ' + L.unit : '') + ' per serving, over your limit of ' + lim + inc + '.' }); }
+        if (L.dir === 'min' && v < lim && !c.miss[L.k]) { out.push({ t: 'over', m: L.label + ' is ' + shown + (L.unit ? ' ' + L.unit : '') + ' per serving, under your minimum of ' + lim + inc + '.' }); }
       });
     }
     var ingText = r.ingredients.filter(function (i) { return i.h == null; }).map(function (i) { return plain(i.n); });
     (p.avoid || []).forEach(function (w) {
       var key = plain(w);
       if (key.trim() === '') { return; }
-      if (ingText.some(function (t) { return t.indexOf(key) >= 0; })) { out.push('An ingredient matches your avoid list: "' + w + '".'); return; }
+      if (ingText.some(function (t) { return t.indexOf(key) >= 0; })) { out.push({ t: 'avoid', m: 'An ingredient matches your avoid list: "' + w + '".' }); return; }
       var n = 0;
       for (var i = 0; i < r.steps.length; i++) {
         var st = r.steps[i];
         if (st.h != null) { continue; }
         n++;
-        if (plain(st.t).indexOf(key) >= 0) { out.push('Step ' + n + ' matches your avoid list: "' + w + '".'); return; }
+        if (plain(st.t).indexOf(key) >= 0) { out.push({ t: 'avoid', m: 'Step ' + n + ' matches your avoid list: "' + w + '".' }); return; }
       }
     });
     return out;
+  }
+
+  function flagsOf(r) {
+    return flagsDetail(r).filter(function (x) { return x.t !== 'gap'; }).map(function (x) { return x.m; });
+  }
+
+  function hasRules() {
+    var p = profile();
+    return !!((p.avoid && p.avoid.length) || LIMITS.some(function (L) { return p.limits[L.k] != null; }));
+  }
+
+  /* Fit label: over, check, fit or none (not enough data). Null when no rules are set. */
+  function fitOf(r) {
+    if (!hasRules()) { return null; }
+    var d = flagsDetail(r);
+    var has = hasNutri(r);
+    var c = has ? calcNutrition(r) : null;
+    var reasons = d.map(function (x) { return x.m; });
+    if (d.some(function (x) { return x.t === 'over'; })) { return { s: 'over', label: 'Over', reasons: reasons }; }
+    if (d.length) { return { s: 'check', label: 'Check', reasons: reasons }; }
+    if (!c || !c.used) { return { s: 'none', label: 'No nutrition', reasons: ['Calculate nutrition to check your limits.'] }; }
+    if (c.est || c.unconv.length) {
+      return { s: 'check', label: 'Check', reasons: ['Nothing is over, but ' + (c.est ? c.est + ' amount' + (c.est > 1 ? 's are' : ' is') + ' estimated' : '') + (c.est && c.unconv.length ? ' and ' : '') + (c.unconv.length ? c.unconv.length + ' ingredient' + (c.unconv.length > 1 ? 's were' : ' was') + ' not counted' : '') + '.'] };
+    }
+    return { s: 'fit', label: 'Fits', reasons: [] };
+  }
+
+  function fitChip(r) {
+    var f = fitOf(r);
+    if (!f) { return ''; }
+    return '<span class="fitl fit-' + f.s + '" title="' + esc(f.reasons.join(' ')) + '">' + f.label + '</span>';
   }
 
   function flagChip(r) {
@@ -3428,13 +3525,11 @@
   }
 
   function flagsPanel(r) {
-    var p = profile();
-    var any = (p.avoid && p.avoid.length) || LIMITS.some(function (L) { return p.limits[L.k] != null; });
-    if (!any) { return ''; }
-    var f = flagsOf(r);
-    return '<section class="panel nutri"><div class="row"><h2>Flags</h2><a class="btn" href="#/profile">Edit rules</a></div>' +
-      (f.length ? '<ul class="flags">' + f.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' :
-        '<p class="note">Nothing here goes against your rules.' + (hasNutri(r) ? '' : ' Nutrition limits are not checked until you calculate nutrition.') + '</p>') +
+    var ft = fitOf(r);
+    if (!ft) { return ''; }
+    return '<section class="panel nutri"><div class="row"><h2>Flags</h2>' + fitChip(r) + '<span class="sp"></span><a class="btn" href="#/profile">Edit rules</a></div>' +
+      (ft.reasons.length ? '<ul class="flags">' + ft.reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' :
+        '<p class="note">Nothing here goes against your rules.</p>') +
       '<p class="note">A guide based on your own rules, not medical advice.</p></section>';
   }
 
@@ -3451,12 +3546,45 @@
     return '<button type="button" class="apbtn" data-act="lim-ap" data-k="' + L.k + '" aria-expanded="' + open + '">Applies to: ' + esc(mealSummary(list)) + ' <span aria-hidden="true">' + (open ? '\u25B4' : '\u25BE') + '</span></button>' + chips + '</div>';
   }
 
+  /* Suggested starting points. Per-meal values are our own math: the daily guideline split over 3 meals (2,000 calories a day). */
+  var PRESETS = [
+    { id: 't2d', label: 'Type 2 diabetes' },
+    { id: 'chol', label: 'High cholesterol' }
+  ];
+  var SUGG = {
+    sodium: [
+      { v: 770, p: ['t2d'], src: 'Dietary Guidelines for Americans 2025\u20132030: under 2,300 mg a day, split over 3 meals' },
+      { v: 500, p: ['chol'], src: 'American Heart Association: ideal limit of 1,500 mg a day, split over 3 meals' }
+    ],
+    satfat: [
+      { v: 7, p: ['t2d', 'chol'], src: 'Dietary Guidelines for Americans 2025\u20132030: under 10% of calories, about 22 g a day, split over 3 meals' }
+    ]
+  };
+  function suggestFor(L, p) {
+    var sel = p.presets || [];
+    var list = (SUGG[L.k] || []).filter(function (x) { return x.p.some(function (id) { return sel.indexOf(id) >= 0; }); });
+    if (!list.length) { return null; }
+    list.sort(function (a, b) { return a.v - b.v; });
+    return list[0];
+  }
+  function suggestHtml(L, p) {
+    var sg = suggestFor(L, p);
+    if (!sg || p.limits[L.k] === sg.v) { return ''; }
+    return '<div class="sugg"><p><b>Suggested ' + sg.v + (L.unit ? ' ' + L.unit : '') + ' per meal</b><br><small>Our math: ' + esc(sg.src) + '.</small></p>' +
+      '<button type="button" class="btn" data-act="sugg-use" data-k="' + L.k + '">Use</button></div>';
+  }
+  function presetHtml(p) {
+    var sel = p.presets || [];
+    return '<section class="panel"><h2>Start from a preset</h2><p class="note">Fills in suggestions only. Nothing changes until you tap Use. Suggestions are a guide, not medical advice, so check your numbers with your doctor or dietitian.</p><div class="apchips">' +
+      PRESETS.map(function (x) { var on = sel.indexOf(x.id) >= 0; return '<button type="button" class="apchip' + (on ? ' on' : '') + '" data-act="preset" data-id="' + x.id + '" aria-pressed="' + on + '">' + x.label + '</button>'; }).join('') + '</div></section>';
+  }
+
   function profileView() {
     var p = profile();
     var lim = LIMITS.map(function (L) {
       var v = p.limits[L.k];
       return '<div class="limwrap"><div class="crow"><label class="limlbl" for="lim-' + L.k + '">' + L.label + (L.unit ? ' (' + L.unit + ')' : '') + '<small>' + (L.dir === 'max' ? 'flag when over' : 'flag when under') + (L.hint ? ', ' + L.hint : '') + '</small></label>' +
-        '<input class="inp lim" id="lim-' + L.k + '" type="number" inputmode="decimal" min="0" step="any" placeholder="No limit" data-lim="' + L.k + '" value="' + (v == null ? '' : esc(String(v))) + '"></div>' + mealRow(L, p);
+        '<input class="inp lim" id="lim-' + L.k + '" type="number" inputmode="decimal" min="0" step="any" placeholder="No limit" data-lim="' + L.k + '" value="' + (v == null ? '' : esc(String(v))) + '"></div>' + mealRow(L, p).replace(/<\/div>$/, '') + suggestHtml(L, p) + '</div>';
     }).join('');
     var av = (p.avoid || []).map(function (w, i) {
       return '<div class="crow"><input class="inp" aria-label="Avoid word" data-av="' + i + '" value="' + esc(w) + '">' +
@@ -3464,6 +3592,7 @@
     }).join('');
     return shell('profile', '<div class="top"><h1>Health rules</h1></div><div class="cfgwrap">' +
       (p.confirmed ? '' : '<div class="notice">These start with rules you told me earlier. Check each one and change what is wrong. <button class="btn" data-act="prof-ok">I checked them</button></div>') +
+      presetHtml(p) +
       '<section class="panel"><h2>Per-serving limits</h2><p class="note">Recipes get a flag when their calculated nutrition per serving goes past a limit. Leave a box empty for no limit. Needs nutrition calculated on the recipe. Flags are a guide, not medical advice.</p>' + lim + '</section>' +
       '<section class="panel"><h2>Avoid list</h2><p class="note">Words or short phrases to watch for. A recipe gets a flag when its ingredients or steps contain one, for example "deep fry" or "raw broccoli". It is a plain text match, so it can miss other wording.</p>' +
       (av || '<p class="note">None yet.</p>') +
