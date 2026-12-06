@@ -847,11 +847,11 @@
       '<div class="actions"><a class="btn primary big" href="#/cook/' + esc(r.id) + '">' + IC.play + 'Cook</a>' +
       '<button class="btn outline big" data-act="addplan" data-id="' + esc(r.id) + '">Add to plan</button></div>' +
       '<div class="actions"><a class="btn" href="#/edit/' + esc(r.id) + '">Edit recipe</a>' +
-      '<button class="btn danger" data-act="del" data-id="' + esc(r.id) + '">' + (ui.confirmDel === r.id ? 'Tap again to delete' : 'Delete') + '</button></div>' + nutritionPanel(r) + flagsPanel(r) + '</div>' +
+      '<button class="btn danger" data-act="del" data-id="' + esc(r.id) + '">' + (ui.confirmDel === r.id ? 'Tap again to delete' : 'Delete') + '</button></div>' + nutritionPanel(r) + nutritionPanel(r, 'review') + flagsPanel(r) + '</div>' +
       '<div class="right"><section class="panel"><div class="row"><h2>Ingredients</h2><div class="stepper"><span class="meta" style="font-size:14px">Servings</span>' +
       '<button data-act="sv-" data-id="' + esc(r.id) + '" aria-label="Fewer servings">−</button><b>' + sv + '</b>' +
       '<button data-act="sv+" data-id="' + esc(r.id) + '" aria-label="More servings">+</button></div></div>' +
-      '<ul class="ings">' + ingItems(r, scale) + '</ul></section>' + nutritionPanel(r, 'review') +
+      '<ul class="ings">' + ingItems(r, scale) + '</ul></section>' +
       '<section class="panel"><h2>Steps</h2><ol class="steps">' + r.steps.map(function (s) {
         if (s.h != null) { return '<li class="shead">' + esc(s.h) + '</li>'; }
         num++;
