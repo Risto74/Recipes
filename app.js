@@ -2800,6 +2800,16 @@
     if (act === 'fsheet') { ui.fsheet = true; rerender(); return; }
     if (act === 'fsheet-close') { ui.fsheet = false; rerender(); return; }
     if (act === 'clear-filters') { ui.fCat = 'All'; ui.fCuisine = 'All'; ui.fTag = 'All'; rerender(); return; }
+    if (act === 'lim-ap') { var ak2 = el.getAttribute('data-k'); ui.limOpen = ui.limOpen === ak2 ? null : ak2; rerender(); return; }
+    if (act === 'lim-meal') {
+      var mk = el.getAttribute('data-k'), mm = el.getAttribute('data-m');
+      var pp = pf(); if (!pp.meals) { pp.meals = {}; }
+      var LL = LIMITS.filter(function (x) { return x.k === mk; })[0];
+      var cur = limMeals(pp, LL).slice();
+      if (mm === 'All meals') { cur = []; } else { var ix = cur.indexOf(mm); if (ix >= 0) { cur.splice(ix, 1); } else { cur.push(mm); } }
+      cur = MEALS.filter(function (x) { return cur.indexOf(x) >= 0; });
+      pp.meals[mk] = cur; save(); rerender(); return;
+    }
     if (act === 'av-add') {
       var ai = document.getElementById('avadd');
       var aw = ai ? ai.value.trim() : '';
@@ -3364,6 +3374,19 @@
     return db.config.profile;
   }
 
+  var MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+  function limMeals(p, L) {
+    if (p.meals && p.meals[L.k] !== undefined) { return p.meals[L.k]; }
+    return L.meal ? [L.meal] : [];
+  }
+  function mealSummary(list) { return list.length ? list.join(', ') + (list.length === 1 ? ' only' : '') : 'All meals'; }
+  function mealApplies(list, r) {
+    if (!list.length) { return true; }
+    var cats = (r.cat || []).map(function (x) { return x.toLowerCase(); });
+    if (!cats.length) { return true; }
+    return list.some(function (m) { return cats.indexOf(m.toLowerCase()) >= 0; });
+  }
+
   function plain(t) { return ' ' + String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' '; }
 
   function flagsOf(r) {
@@ -3375,7 +3398,7 @@
       LIMITS.forEach(function (L) {
         var lim = p.limits[L.k];
         if (lim == null || isNaN(lim)) { return; }
-        if (L.meal && (r.cat || []).map(function (x) { return x.toLowerCase(); }).indexOf(L.meal.toLowerCase()) < 0) { return; }
+        if (!mealApplies(limMeals(p, L), r)) { return; }
         var v = L.k === 'netcarbs' ? Math.max(0, (c.per.carbs || 0) - (c.per.fiber || 0)) : c.per[L.k];
         if (v == null) { return; }
         var shown = Math.round(v * 10) / 10;
@@ -3415,12 +3438,25 @@
       '<p class="note">A guide based on your own rules, not medical advice.</p></section>';
   }
 
+  function mealRow(L, p) {
+    var list = limMeals(p, L);
+    var open = ui.limOpen === L.k;
+    var chips = '';
+    if (open) {
+      chips = '<div class="apchips">' + ['All meals'].concat(MEALS).map(function (m) {
+        var on = m === 'All meals' ? !list.length : list.indexOf(m) >= 0;
+        return '<button type="button" class="apchip' + (on ? ' on' : '') + '" data-act="lim-meal" data-k="' + L.k + '" data-m="' + m + '" aria-pressed="' + on + '">' + m + '</button>';
+      }).join('') + '</div>';
+    }
+    return '<button type="button" class="apbtn" data-act="lim-ap" data-k="' + L.k + '" aria-expanded="' + open + '">Applies to: ' + esc(mealSummary(list)) + ' <span aria-hidden="true">' + (open ? '\u25B4' : '\u25BE') + '</span></button>' + chips + '</div>';
+  }
+
   function profileView() {
     var p = profile();
     var lim = LIMITS.map(function (L) {
       var v = p.limits[L.k];
-      return '<div class="crow"><label class="limlbl" for="lim-' + L.k + '">' + L.label + (L.unit ? ' (' + L.unit + ')' : '') + '<small>' + (L.dir === 'max' ? 'flag when over' : 'flag when under') + (L.hint ? ', ' + L.hint : '') + (L.meal ? ', only on ' + L.meal + ' recipes' : '') + '</small></label>' +
-        '<input class="inp lim" id="lim-' + L.k + '" type="number" inputmode="decimal" min="0" step="any" placeholder="No limit" data-lim="' + L.k + '" value="' + (v == null ? '' : esc(String(v))) + '"></div>';
+      return '<div class="limwrap"><div class="crow"><label class="limlbl" for="lim-' + L.k + '">' + L.label + (L.unit ? ' (' + L.unit + ')' : '') + '<small>' + (L.dir === 'max' ? 'flag when over' : 'flag when under') + (L.hint ? ', ' + L.hint : '') + '</small></label>' +
+        '<input class="inp lim" id="lim-' + L.k + '" type="number" inputmode="decimal" min="0" step="any" placeholder="No limit" data-lim="' + L.k + '" value="' + (v == null ? '' : esc(String(v))) + '"></div>' + mealRow(L, p);
     }).join('');
     var av = (p.avoid || []).map(function (w, i) {
       return '<div class="crow"><input class="inp" aria-label="Avoid word" data-av="' + i + '" value="' + esc(w) + '">' +

@@ -866,3 +866,11 @@ html[data-theme="dark"] .ptoast{background:#2A3A41}
 .nbrand{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:14px;color:var(--ink2);cursor:pointer}
 .nbrand input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 .nbrand small{color:var(--ink3)}
+
+/* rules: applies-to meals */
+.limwrap{margin-top:10px}
+.limwrap .crow{margin-top:0}
+.apbtn{display:inline-flex;align-items:center;gap:4px;margin-top:2px;padding:6px 0;min-height:32px;border:0;background:none;font:inherit;font-size:13px;color:var(--primary);cursor:pointer}
+.apchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
+.apchip{font:inherit;font-size:13px;padding:6px 12px;min-height:36px;border:1px solid var(--line2);border-radius:18px;background:var(--card);color:var(--ink2);cursor:pointer}
+.apchip.on{background:var(--primary-soft);color:var(--primary);border-color:var(--primary)}
