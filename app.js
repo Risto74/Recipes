@@ -2849,27 +2849,27 @@
     if (act === 'fsheet-close') { ui.fsheet = false; rerender(); return; }
     if (act === 'clear-filters') { ui.fCat = 'All'; ui.fCuisine = 'All'; ui.fTag = 'All'; rerender(); return; }
     if (act === 'preset') {
-      var pid = el.getAttribute('data-id'), ps = pf(); if (!ps.presets) { ps.presets = []; }
-      var pix = ps.presets.indexOf(pid); if (pix >= 0) { ps.presets.splice(pix, 1); } else { ps.presets.push(pid); }
+      var zPid = el.getAttribute('data-id'), zPs = pf(); if (!zPs.presets) { zPs.presets = []; }
+      var zPix = zPs.presets.indexOf(zPid); if (zPix >= 0) { zPs.presets.splice(zPix, 1); } else { zPs.presets.push(zPid); }
       save(); rerender(); return;
     }
     if (act === 'sugg-use') {
-      var sk2 = el.getAttribute('data-k'), pu = pf();
-      var LU = LIMITS.filter(function (x) { return x.k === sk2; })[0];
-      var sgu = suggestFor(LU, pu);
-      if (sgu) { pu.limits[sk2] = sgu.v; if (!pu.meals) { pu.meals = {}; } pu.meals[sk2] = []; save(); rerender(); }
+      var zSk = el.getAttribute('data-k'), zPu = pf();
+      var zLU = LIMITS.filter(function (x) { return x.k === zSk; })[0];
+      var zSg = suggestFor(zLU, zPu);
+      if (zSg) { zPu.limits[zSk] = zSg.v; if (!zPu.meals) { zPu.meals = {}; } zPu.meals[zSk] = []; save(); rerender(); }
       return;
     }
     if (act === 'sf-run') { sfRun(); return; }
-    if (act === 'lim-ap') { var ak2 = el.getAttribute('data-k'); ui.limOpen = ui.limOpen === ak2 ? null : ak2; rerender(); return; }
+    if (act === 'lim-ap') { var zAk = el.getAttribute('data-k'); ui.limOpen = ui.limOpen === zAk ? null : zAk; rerender(); return; }
     if (act === 'lim-meal') {
-      var mk = el.getAttribute('data-k'), mm = el.getAttribute('data-m');
-      var pp = pf(); if (!pp.meals) { pp.meals = {}; }
-      var LL = LIMITS.filter(function (x) { return x.k === mk; })[0];
-      var cur = limMeals(pp, LL).slice();
-      if (mm === 'All meals') { cur = []; } else { var ix = cur.indexOf(mm); if (ix >= 0) { cur.splice(ix, 1); } else { cur.push(mm); } }
-      cur = MEALS.filter(function (x) { return cur.indexOf(x) >= 0; });
-      pp.meals[mk] = cur; save(); rerender(); return;
+      var zMk = el.getAttribute('data-k'), zMm = el.getAttribute('data-m');
+      var zPp = pf(); if (!zPp.meals) { zPp.meals = {}; }
+      var zLL = LIMITS.filter(function (x) { return x.k === zMk; })[0];
+      var zCur = limMeals(zPp, zLL).slice();
+      if (zMm === 'All meals') { zCur = []; } else { var zIx = zCur.indexOf(zMm); if (zIx >= 0) { zCur.splice(zIx, 1); } else { zCur.push(zMm); } }
+      zCur = MEALS.filter(function (x) { return zCur.indexOf(x) >= 0; });
+      zPp.meals[zMk] = zCur; save(); rerender(); return;
     }
     if (act === 'av-add') {
       var ai = document.getElementById('avadd');
