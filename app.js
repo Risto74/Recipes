@@ -2838,9 +2838,10 @@
     if (act === 'nutri-close') { ui.nutri.review = null; ui.nutri.pick = null; rerender(); return; }
     if (act === 'nutri-change') {
       var ck = el.getAttribute('data-k');
-      ui.nutri.pick = ui.nutri.pick === ck ? null : ck; ui.nutri.q = ''; ui.nutri.smsg = '';
+      ui.nutri.pick = ui.nutri.pick === ck ? null : ck; ui.nutri.q = ''; ui.nutri.smsg = ''; ui.nutri.brand = false;
       rerender(); return;
     }
+    if (act === 'nutri-brand') { ui.nutri.brand = !!el.checked; var bi = document.getElementById('nsearch'); ui.nutri.q = bi ? bi.value : ui.nutri.q; rerender(); return; }
     if (act === 'nutri-search') {
       var sk = el.getAttribute('data-k');
       var inp = document.getElementById('nsearch');
@@ -3227,7 +3228,7 @@
       var open = n.pick === it.key;
       var flag = m && m.flagged && !m.ok && !m.skip;
       var line = '<div class="nrow' + (flag ? ' flag' : '') + '"><div class="nl"><b>' + esc(amount(it.ing, 1)) + ' ' + esc(it.ing.n) + '</b>' +
-        '<span class="nm">' + (m && m.skip ? 'Skipped (not counted)' : f ? esc(f.name) + ' <small>(' + esc(f.type) + ')</small>' : (it.ing.q == null ? 'No amount given' : 'No USDA match')) + '</span>' +
+        '<span class="nm">' + (m && m.skip ? 'Skipped (not counted)' : f ? esc(f.name) + ' <small>(' + esc(f.type) + (f.brand ? ', ' + esc(f.brand) : '') + ')</small>' : (it.ing.q == null ? 'No amount given' : 'No USDA match')) + '</span>' +
         '<span class="nb nb-' + it.res.conf + '">' + CONFTXT[it.res.conf] + (it.res.g ? ': ' + Math.round(it.res.g) + ' g' : '') + (it.res.conf === 'none' && it.res.why ? ' (' + esc(it.res.why) + ')' : '') + '</span>' +
         (it.res.how && it.res.conf !== 'exact' ? '<small class="how">' + esc(it.res.how) + '</small>' : '') + '</div>' +
         '<div class="nr">' + (flag && f ? '<button class="btn" data-act="nutri-ok" data-k="' + esc(it.key) + '">Looks right</button>' : '') +
@@ -3235,8 +3236,9 @@
       if (open && m) {
         line += '<div class="npick"><div class="nsearch"><input id="nsearch" type="search" placeholder="Search USDA, for example pork shoulder" value="' + esc(n.q || '') + '" data-k="' + esc(it.key) + '">' +
           '<button class="btn" data-act="nutri-search" data-k="' + esc(it.key) + '"' + (n.sbusy ? ' disabled' : '') + '>' + (n.sbusy ? 'Searching...' : 'Search') + '</button></div>' +
+          '<label class="nbrand"><input type="checkbox" data-act="nutri-brand"' + (n.brand ? ' checked' : '') + '> Brand-name foods <small>(search store products instead of basic foods)</small></label>' +
           (n.smsg ? '<p class="note warn">' + esc(n.smsg) + '</p>' : '') + (m.alts || []).map(function (a, i) {
-          return '<button class="btn" data-act="nutri-pick" data-k="' + esc(it.key) + '" data-i="' + i + '">' + esc(a.name) + ' <small>(' + esc(a.type) + ')</small></button>';
+          return '<button class="btn" data-act="nutri-pick" data-k="' + esc(it.key) + '" data-i="' + i + '">' + esc(a.name) + ' <small>(' + esc(a.type) + (a.brand ? ', ' + esc(a.brand) : '') + ')</small></button>';
         }).join('') + '<button class="btn danger" data-act="nutri-skip" data-k="' + esc(it.key) + '">' + (m.skip ? 'Include again' : 'Skip this ingredient') + '</button></div>';
       }
       return line;
@@ -3248,6 +3250,7 @@
 
   function compactFood(f, withPortions) {
     var o = { fdcId: f.fdcId, name: f.name, type: f.type, per100g: f.per100g };
+    if (f.brand) { o.brand = f.brand; }
     if (withPortions) { o.portions = (f.portions || []).slice(0, 14); }
     return o;
   }
@@ -3302,7 +3305,9 @@
     if (!m || !text) { n.smsg = 'Type a food to search for.'; rerender(); return; }
     if (!sb || !cloud.user) { n.smsg = 'Sign in under Settings to search.'; rerender(); return; }
     n.sbusy = true; rerender();
-    sb.functions.invoke(NUTRI_FN, { body: { q: text } }).then(function (res) {
+    var body = { q: text };
+    if (n.brand) { body.branded = true; }
+    sb.functions.invoke(NUTRI_FN, { body: body }).then(function (res) {
       n.sbusy = false;
       if (res.error || !res.data) {
         return fnError(res.error).then(function (msg) { n.smsg = msg; rerender(); });
