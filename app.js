@@ -471,7 +471,7 @@
 
   var ui = {
     fCat: 'All', fCuisine: 'All', fTag: 'All', q: '', servings: {}, weekOffset: 0, step: 0, tpick: {}, timer: null, tick: null,
-    nutri: { busy: false, id: null, msg: '', review: null, pick: null, q: '', smsg: '', sbusy: false }, draft: null, editId: null, importTab: 'text', importText: '', linkUrl: '', linkMsg: '', linkBusy: false, modal: null, cookDone: {}, cookFor: null, cookSheet: false, confirmDel: null, confirmCfg: null, reorder: false, focusRow: null, lastPtr: ''
+    nutri: { busy: false, id: null, msg: '', review: null, pick: null, gram: null, gmsg: '', q: '', smsg: '', sbusy: false }, draft: null, editId: null, importTab: 'text', importText: '', linkUrl: '', linkMsg: '', linkBusy: false, modal: null, cookDone: {}, cookFor: null, cookSheet: false, confirmDel: null, confirmCfg: null, reorder: false, focusRow: null, lastPtr: ''
   };
   var wakeLock = null;
 
@@ -2905,11 +2905,27 @@
       if (nr0 && !ui.nutri.busy) { nutriMatch(nr0, act === 'nutri-redo'); }
       return;
     }
-    if (act === 'nutri-review') { ui.nutri.review = id; ui.nutri.pick = null; ui.nutri.msg = ''; rerender(); return; }
-    if (act === 'nutri-close') { ui.nutri.review = null; ui.nutri.pick = null; rerender(); return; }
+    if (act === 'nutri-review') { ui.nutri.review = id; ui.nutri.pick = null; ui.nutri.gram = null; ui.nutri.msg = ''; rerender(); return; }
+    if (act === 'nutri-close') { ui.nutri.review = null; ui.nutri.pick = null; ui.nutri.gram = null; rerender(); return; }
+    if (act === 'nutri-gset') {
+      var zgk = el.getAttribute('data-k');
+      ui.nutri.gram = ui.nutri.gram === zgk ? null : zgk; ui.nutri.pick = null; ui.nutri.gmsg = '';
+      rerender(); return;
+    }
+    if (act === 'nutri-gsave' || act === 'nutri-gclear') {
+      var zgr = byId(cur.id);
+      var zgm = zgr && zgr.nm && zgr.nm[el.getAttribute('data-k')];
+      if (!zgm) { return; }
+      if (act === 'nutri-gclear') { delete zgm.g; ui.nutri.gram = null; ui.nutri.gmsg = ''; save(); rerender(); return; }
+      var zgi = document.getElementById('ngram');
+      var zgv = zgi ? parseFloat(zgi.value) : NaN;
+      if (!(zgv > 0) || zgv > 100000) { ui.nutri.gmsg = 'Enter the total grams as a number above 0.'; rerender(); return; }
+      zgm.g = Math.round(zgv * 10) / 10; zgm.skip = false; zgm.ok = true; zgm.flagged = false;
+      ui.nutri.gram = null; ui.nutri.gmsg = ''; save(); rerender(); return;
+    }
     if (act === 'nutri-change') {
       var ck = el.getAttribute('data-k');
-      ui.nutri.pick = ui.nutri.pick === ck ? null : ck; ui.nutri.q = ''; ui.nutri.smsg = ''; ui.nutri.brand = false;
+      ui.nutri.pick = ui.nutri.pick === ck ? null : ck; ui.nutri.gram = null; ui.nutri.q = ''; ui.nutri.smsg = ''; ui.nutri.brand = false;
       rerender(); return;
     }
     if (act === 'nutri-brand') { ui.nutri.brand = !!el.checked; var bi = document.getElementById('nsearch'); ui.nutri.q = bi ? bi.value : ui.nutri.q; rerender(); return; }
@@ -2923,7 +2939,7 @@
       var rr = byId(cur.id);
       var kk = el.getAttribute('data-k');
       if (!rr || !rr.nm || !rr.nm[kk]) { return; }
-      if (act === 'nutri-pick') { nutriPick(rr, kk, parseInt(el.getAttribute('data-i'), 10)); ui.nutri.pick = null; return; }
+      if (act === 'nutri-pick') { ui.nutri.pick = null; nutriPick(rr, kk, parseInt(el.getAttribute('data-i'), 10)); return; }
       if (act === 'nutri-skip') { rr.nm[kk].skip = !rr.nm[kk].skip; ui.nutri.pick = null; }
       if (act === 'nutri-ok') { rr.nm[kk].ok = true; }
       save(); rerender(); return;
@@ -3175,9 +3191,12 @@
   }
 
   // Turns one ingredient line (amount + unit) into grams. conf: exact (weight), usda (USDA measure), estimate (assumed), none (cannot convert).
+  var nLoad = {};
+
   function convert(ing, m) {
     if (ing.q == null) { return { g: 0, conf: 'none', why: 'no amount' }; }
     if (!m || m.skip || !m.food) { return { g: 0, conf: 'none', why: m && m.skip ? 'skipped' : 'no match' }; }
+    if (m.g > 0) { return { g: m.g, conf: 'exact', how: 'your amount' }; }
     var q = ing.q;
     var u = String(ing.u || '').toLowerCase().replace(/\.$/, '');
     var ports = m.food.portions || [];
@@ -3198,8 +3217,10 @@
       if (best) { return { g: q * VOL[u] * best.p.grams / (best.p.amount * best.ml), conf: 'usda', how: 'USDA: ' + best.p.amount + ' x ' + best.p.label + ' = ' + best.p.grams + ' g' }; }
       return { g: q * VOL[u], conf: 'estimate', how: 'assumed 1 g per ml' };
     }
+    var zh = nLoad[m.food.fdcId + '|' + nkey(ing.n)];
+    if (!ports.length && zh > 0) { return { g: zh, conf: 'estimate', hold: true, how: 'previous amount, updating for the new food' }; }
     var cnt = ports.filter(function (p) {
-      return !volMl(p.label) && !/\b(oz|ounce|g|gram)\b/i.test(String(p.label).replace(/\([^)]*\)/g, ''));
+      return !volMl(p.label) && !/\b(oz|ounce|g|gram|lb|lbs|pound|pounds|kg|kilogram)\b/i.test(String(p.label).replace(/\([^)]*\)/g, ''));
     });
     var pick = null;
     var uw = u ? stemw(u) : '';
@@ -3224,7 +3245,7 @@
     var miss = {};
     var have = {};
     NKEYS.forEach(function (k) { tot[k] = 0; miss[k] = false; have[k] = 0; });
-    var out = { used: 0, est: 0, total: 0, unconv: [], items: [], calcKcal: false, matched: 0 };
+    var out = { used: 0, est: 0, total: 0, unconv: [], gap: [], loading: 0, items: [], calcKcal: false, matched: 0 };
     r.ingredients.forEach(function (ing, idx) {
       if (ing.h != null) { return; }
       out.total++;
@@ -3232,7 +3253,12 @@
       if (m && m.food) { out.matched++; }
       var res = convert(ing, m);
       out.items.push({ idx: idx, ing: ing, key: nkey(ing.n), m: m, res: res });
-      if (!res.g) { out.unconv.push(ing.n); return; }
+      if (!res.g) {
+        out.unconv.push(ing.n);
+        if (ing.q != null && (res.why === 'no match' || String(res.why).indexOf('no weight') === 0)) { out.gap.push(ing.n); }
+        return;
+      }
+      if (res.hold) { out.loading++; }
       out.used++;
       if (res.conf === 'estimate') { out.est++; }
       if (m.food.per100g.kcalCalculated) { out.calcKcal = true; }
@@ -3285,7 +3311,10 @@
     if (gaps.length) { notes.push('Some foods have no USDA value for ' + gaps.join(', ') + ', so those may be higher.'); }
     if (c.calcKcal) { notes.push('Some calories are calculated from protein, carbs and fat.'); }
     var pending = r.ingredients.filter(function (i) { return i.h == null && i.q != null && !r.nm[nkey(i.n)]; }).length;
-    return '<section class="panel nutri">' + head + '</div><div class="ngrid">' + cells + '</div><p class="note">' + esc(notes.join(' ')) + '</p>' +
+    var inc = '';
+    if (c.gap.length) { inc = '<p class="ninc"><b>Incomplete.</b> Not counted: ' + esc(c.gap.slice(0, 3).join(', ')) + (c.gap.length > 3 ? ' and ' + (c.gap.length - 3) + ' more' : '') + '. These totals are too low. Tap Review ingredients and set the grams.</p>'; }
+    if (c.loading) { inc += '<p class="note">Updating amounts for the food you picked.</p>'; }
+    return '<section class="panel nutri">' + head + '</div>' + inc + '<div class="ngrid">' + cells + '</div><p class="note">' + esc(notes.join(' ')) + '</p>' +
       (n.msg && n.id === r.id ? '<p class="note warn">' + esc(n.msg) + '</p>' : '') +
       '<div class="row"><button class="btn outline" data-act="nutri-review" data-id="' + esc(r.id) + '">Review ingredients</button>' +
       (pending > 0 ? '<button class="btn primary" data-act="nutri-go" data-id="' + esc(r.id) + '">' + (n.busy ? 'Matching...' : 'Match ' + pending + ' new') + '</button>' : '') +
@@ -3306,7 +3335,15 @@
         '<span class="nb nb-' + it.res.conf + '">' + CONFTXT[it.res.conf] + (it.res.g ? ': ' + Math.round(it.res.g) + ' g' : '') + (it.res.conf === 'none' && it.res.why ? ' (' + esc(it.res.why) + ')' : '') + '</span>' +
         (it.res.how && it.res.conf !== 'exact' ? '<small class="how">' + esc(it.res.how) + '</small>' : '') + '</div>' +
         '<div class="nr">' + (flag && f ? '<button class="btn" data-act="nutri-ok" data-k="' + esc(it.key) + '">Looks right</button>' : '') +
+        (f ? '<button class="btn" data-act="nutri-gset" data-k="' + esc(it.key) + '">' + (n.gram === it.key ? 'Close' : (m.g > 0 ? 'Grams: ' + Math.round(m.g) : 'Set grams')) + '</button>' : '') +
         '<button class="btn" data-act="nutri-change" data-k="' + esc(it.key) + '">' + (open ? 'Close' : 'Change') + '</button></div></div>';
+      if (n.gram === it.key && m && f) {
+        line += '<div class="npick"><div class="nsearch"><input id="ngram" type="number" inputmode="decimal" min="0" step="any" placeholder="Total grams, for example 350" value="' + (m.g > 0 ? esc(String(m.g)) : '') + '">' +
+          '<button class="btn" data-act="nutri-gsave" data-k="' + esc(it.key) + '">Save</button></div>' +
+          '<small class="how">Total weight of ' + esc(amount(it.ing, 1)) + ' ' + esc(it.ing.n) + ', as written in the recipe.</small>' +
+          (n.gmsg ? '<p class="note warn">' + esc(n.gmsg) + '</p>' : '') +
+          (m.g > 0 ? '<button class="btn danger" data-act="nutri-gclear" data-k="' + esc(it.key) + '">Use the USDA amount again</button>' : '') + '</div>';
+      }
       if (open && m) {
         line += '<div class="npick"><div class="nsearch"><input id="nsearch" type="search" placeholder="Search USDA, for example pork shoulder" value="' + esc(n.q || '') + '" data-k="' + esc(it.key) + '">' +
           '<button class="btn" data-act="nutri-search" data-k="' + esc(it.key) + '"' + (n.sbusy ? ' disabled' : '') + '>' + (n.sbusy ? 'Searching...' : 'Search') + '</button></div>' +
@@ -3403,17 +3440,24 @@
     if (!m || !m.alts || !m.alts[i]) { return; }
     var alt = m.alts[i];
     var old = m.food;
+    var zing = null;
+    r.ingredients.forEach(function (x) { if (!zing && x.h == null && nkey(x.n) === key) { zing = x; } });
+    var zold = zing && old ? convert(zing, m) : null;
+    var zhk = alt.fdcId + '|' + key;
     m.food = compactFood(alt, true);
     m.food.portions = [];
+    if (sb && cloud.user && zold && zold.g > 0 && !(m.g > 0)) { nLoad[zhk] = zold.g; }
     m.alts[i] = old ? compactFood(old, false) : alt;
     m.ok = true; m.skip = false; m.flagged = false;
     ui.nutri.id = r.id; ui.nutri.msg = '';
     save(); rerender();
     if (sb && cloud.user) {
+      var zdone = function () { delete nLoad[zhk]; rerender(); };
       sb.functions.invoke(NUTRI_FN, { body: { fdcId: alt.fdcId } }).then(function (res) {
-        if (res.error || !res.data) { return; }
-        if (m.food && m.food.fdcId === alt.fdcId) { m.food.portions = (res.data.portions || []).slice(0, 14); save(); rerender(); }
-      });
+        if (res.error || !res.data) { zdone(); return; }
+        if (m.food && m.food.fdcId === alt.fdcId) { m.food.portions = (res.data.portions || []).slice(0, 14); save(); }
+        zdone();
+      }, zdone);
     }
   }
 
