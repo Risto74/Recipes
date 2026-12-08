@@ -833,6 +833,7 @@
   }
 
   function recipeView(r) {
+    autoEstimate(r);
     var sv = servingsOf(r);
     var scale = sv / r.servings;
     var num = 0;
@@ -970,6 +971,37 @@
     var c = calcNutrition(r);
     if (!c.used) { return null; }
     return { kcal: c.per.kcal || 0, net: Math.max(0, (c.per.carbs || 0) - (c.per.fiber || 0)), sug: c.per.sugars || 0, inc: c.gap.length > 0, fit: fitOf(r) };
+  }
+
+  var estTried = {};
+
+  function autoEstimate(r) {
+    if (!sb || !cloud.user || !r || !r.nm || !hasNutri(r)) { return; }
+    var c = calcNutrition(r);
+    var zl = [];
+    var zk = [];
+    c.items.forEach(function (it) {
+      var m = it.m;
+      if (!m || !m.food || m.skip || m.est || it.res.g || it.ing.q == null || zk.length >= 20) { return; }
+      var k = r.id + '|' + it.key;
+      if (estTried[k] || zk.indexOf(it.key) >= 0) { return; }
+      estTried[k] = true; zk.push(it.key); zl.push({ n: it.ing.n, u: it.ing.u || '' });
+    });
+    if (!zl.length) { return; }
+    var rid = r.id;
+    setTimeout(function () {
+      sb.functions.invoke(NUTRI_FN, { body: { estimate: zl } }).then(function (res) {
+        var rr = byId(rid);
+        if (res.error || !res.data || !rr || !rr.nm) { return; }
+        var got = {};
+        (res.data.estimates || []).forEach(function (e) { if (e && e.grams > 0) { got[e.i] = e.grams; } });
+        zk.forEach(function (key, i) {
+          var m = rr.nm[key];
+          if (m && !m.est) { m.est = got[i] > 0 ? { per: got[i] } : { none: true }; }
+        });
+        save(); rerender();
+      }, function () { /* try again next time */ });
+    }, 0);
   }
 
   function dayList(a) {
@@ -3235,6 +3267,36 @@
   // Turns one ingredient line (amount + unit) into grams. conf: exact (weight), usda (USDA measure), estimate (assumed), none (cannot convert).
   var nLoad = {};
 
+  // Typical weights in grams for one item, used only when USDA gives no weight. These are estimates.
+  var UNITW = ['bunch', 'head', 'can', 'pack', 'bag', 'box', 'jar', 'stalk', 'sprig', 'clove', 'slice', 'handful', 'piece', 'stick', 'block', 'loaf', 'fillet', 'knob'];
+  var TYP = [
+    [['baby', 'bok', 'choy'], 70], [['bok', 'choy'], 200],
+    [['scallion'], 15], [['green', 'onion'], 15], [['scallion', 'bunch'], 100], [['green', 'onion', 'bunch'], 100],
+    [['shallot'], 40], [['onion'], 110], [['garlic', 'clove'], 3], [['garlic'], 3], [['garlic', 'head'], 50],
+    [['ginger', 'knob'], 25, true], [['celery', 'stalk'], 40], [['carrot'], 60], [['jalapeno'], 15], [['serrano'], 6],
+    [['bell', 'pepper'], 120], [['cucumber'], 200], [['zucchini'], 200], [['tomato'], 120], [['avocado'], 150],
+    [['lime'], 45], [['lemon'], 60], [['mushroom'], 18], [['broccoli', 'head'], 300], [['cauliflower', 'head'], 600],
+    [['lemongrass', 'stalk'], 25], [['thyme', 'sprig'], 1], [['rosemary', 'sprig'], 2],
+    [['cilantro', 'bunch'], 30], [['parsley', 'bunch'], 30],
+    [['noodle', 'pack'], 85], [['ramen', 'pack'], 85], [['ramen'], 85],
+    [['tomato', 'can'], 400], [['coconut', 'milk', 'can'], 400], [['tuna', 'can'], 140], [['tofu', 'block'], 400],
+    [['tortilla'], 45], [['bun'], 55]
+  ];
+  var TYPFIX = { bunche: 'bunch', tomatoe: 'tomato', package: 'pack', potatoe: 'potato' };
+
+  function typicalFor(ing) {
+    var w = words(String(ing.n || '') + ' ' + String(ing.u || '')).map(function (x) { return TYPFIX[x] || x; });
+    var best = null;
+    TYP.forEach(function (e) {
+      var ok = e[0].every(function (k) { return w.indexOf(k) >= 0; });
+      if (!ok) { return; }
+      var needsUnit = w.some(function (x) { return UNITW.indexOf(x) >= 0 && e[0].indexOf(x) < 0; });
+      if (needsUnit) { return; }
+      if (!best || e[0].length > best[0].length) { best = e; }
+    });
+    return best ? { g: best[1], f: !!best[2] } : null;
+  }
+
   function convert(ing, m) {
     if (ing.q == null) { return { g: 0, conf: 'none', why: 'no amount' }; }
     if (!m || m.skip || !m.food) { return { g: 0, conf: 'none', why: m && m.skip ? 'skipped' : 'no match' }; }
@@ -3261,6 +3323,8 @@
     }
     var zh = nLoad[m.food.fdcId + '|' + nkey(ing.n)];
     if (!ports.length && zh > 0) { return { g: zh, conf: 'estimate', hold: true, how: 'previous amount, updating for the new food' }; }
+    var zt = typicalFor(ing);
+    if (zt && zt.f) { return { g: q * zt.g, conf: 'estimate', typ: true, how: 'Typical weight: ' + zt.g + ' g each (estimate)' }; }
     var cnt = ports.filter(function (p) {
       return !volMl(p.label) && !/\b(oz|ounce|g|gram|lb|lbs|pound|pounds|kg|kilogram)\b/i.test(String(p.label).replace(/\([^)]*\)/g, ''));
     });
@@ -3278,6 +3342,8 @@
     if (pick) { return { g: q * pick.grams / pick.amount, conf: 'usda', how: 'USDA: ' + pick.amount + ' x ' + pick.label + ' = ' + pick.grams + ' g' }; }
     if (u === 'pinch') { return { g: q * 0.36, conf: 'estimate', how: 'assumed 0.36 g per pinch' }; }
     if (u === 'dash') { return { g: q * 0.6, conf: 'estimate', how: 'assumed 0.6 g per dash' }; }
+    if (zt) { return { g: q * zt.g, conf: 'estimate', typ: true, how: 'Typical weight: ' + zt.g + ' g each (estimate)' }; }
+    if (m.est && m.est.per > 0) { return { g: q * m.est.per, conf: 'estimate', ai: true, how: 'Estimated by AI: about ' + Math.round(m.est.per) + ' g each' }; }
     return { g: 0, conf: 'none', why: 'no weight for "' + (u || 'whole item') + '"' };
   }
 
@@ -3287,7 +3353,7 @@
     var miss = {};
     var have = {};
     NKEYS.forEach(function (k) { tot[k] = 0; miss[k] = false; have[k] = 0; });
-    var out = { used: 0, est: 0, total: 0, unconv: [], gap: [], loading: 0, items: [], calcKcal: false, matched: 0 };
+    var out = { used: 0, est: 0, total: 0, unconv: [], gap: [], loading: 0, estTyp: 0, items: [], calcKcal: false, matched: 0 };
     r.ingredients.forEach(function (ing, idx) {
       if (ing.h != null) { return; }
       out.total++;
@@ -3301,6 +3367,7 @@
         return;
       }
       if (res.hold) { out.loading++; }
+      if (res.typ) { out.estTyp++; }
       out.used++;
       if (res.conf === 'estimate') { out.est++; }
       if (m.food.per100g.kcalCalculated) { out.calcKcal = true; }
@@ -3380,11 +3447,11 @@
         (f ? '<button class="btn" data-act="nutri-gset" data-k="' + esc(it.key) + '">' + (n.gram === it.key ? 'Close' : (m.g > 0 ? 'Grams: ' + Math.round(m.g) : 'Set grams')) + '</button>' : '') +
         '<button class="btn" data-act="nutri-change" data-k="' + esc(it.key) + '">' + (open ? 'Close' : 'Change') + '</button></div></div>';
       if (n.gram === it.key && m && f) {
-        line += '<div class="npick"><div class="nsearch"><input id="ngram" type="number" inputmode="decimal" min="0" step="any" placeholder="Total grams, for example 350" value="' + (m.g > 0 ? esc(String(m.g)) : '') + '">' +
+        line += '<div class="npick"><div class="nsearch"><input id="ngram" type="number" inputmode="decimal" min="0" step="any" placeholder="Total grams, for example 350" value="' + (m.g > 0 ? esc(String(m.g)) : (it.res.conf === 'estimate' && it.res.g ? String(Math.round(it.res.g)) : '')) + '">' +
           '<button class="btn" data-act="nutri-gsave" data-k="' + esc(it.key) + '">Save</button></div>' +
-          '<small class="how">Total weight of ' + esc(amount(it.ing, 1)) + ' ' + esc(it.ing.n) + ', as written in the recipe.</small>' +
+          '<small class="how">Total weight of ' + esc(amount(it.ing, 1)) + ' ' + esc(it.ing.n) + ', as written in the recipe.' + (!(m.g > 0) && it.res.conf === 'estimate' && it.res.g ? ' Suggested ' + Math.round(it.res.g) + ' g.' : '') + '</small>' +
           (n.gmsg ? '<p class="note warn">' + esc(n.gmsg) + '</p>' : '') +
-          (m.g > 0 ? '<button class="btn danger" data-act="nutri-gclear" data-k="' + esc(it.key) + '">Use the USDA amount again</button>' : '') + '</div>';
+          (m.g > 0 ? '<button class="btn danger" data-act="nutri-gclear" data-k="' + esc(it.key) + '">Use the suggested amount again</button>' : '') + '</div>';
       }
       if (open && m) {
         line += '<div class="npick"><div class="nsearch"><input id="nsearch" type="search" placeholder="Search USDA, for example pork shoulder" value="' + esc(n.q || '') + '" data-k="' + esc(it.key) + '">' +
@@ -3593,8 +3660,9 @@
     if (d.some(function (x) { return x.t === 'over'; })) { return { s: 'over', label: 'Over', reasons: reasons }; }
     if (d.length) { return { s: 'check', label: 'Check', reasons: reasons }; }
     if (!c || !c.used) { return { s: 'none', label: 'No nutrition', reasons: ['Calculate nutrition to check your limits.'] }; }
-    if (c.est || c.unconv.length) {
-      return { s: 'check', label: 'Check', reasons: ['Nothing is over, but ' + (c.est ? c.est + ' amount' + (c.est > 1 ? 's are' : ' is') + ' estimated' : '') + (c.est && c.unconv.length ? ' and ' : '') + (c.unconv.length ? c.unconv.length + ' ingredient' + (c.unconv.length > 1 ? 's were' : ' was') + ' not counted' : '') + '.'] };
+    var zsoft = c.est - (c.estTyp || 0);
+    if (zsoft || c.unconv.length) {
+      return { s: 'check', label: 'Check', reasons: ['Nothing is over, but ' + (zsoft ? zsoft + ' amount' + (zsoft > 1 ? 's are' : ' is') + ' estimated' : '') + (zsoft && c.unconv.length ? ' and ' : '') + (c.unconv.length ? c.unconv.length + ' ingredient' + (c.unconv.length > 1 ? 's were' : ' was') + ' not counted' : '') + '.'] };
     }
     return { s: 'fit', label: 'Fits', reasons: [] };
   }
