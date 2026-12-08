@@ -471,7 +471,7 @@
 
   var ui = {
     fCat: 'All', fCuisine: 'All', fTag: 'All', q: '', servings: {}, weekOffset: 0, step: 0, tpick: {}, timer: null, tick: null,
-    nutri: { busy: false, id: null, msg: '', review: null, pick: null, gram: null, gmsg: '', q: '', smsg: '', sbusy: false }, draft: null, editId: null, importTab: 'text', importText: '', linkUrl: '', linkMsg: '', linkBusy: false, aiBusy: false, aiMsg: '', modal: null, cookDone: {}, cookFor: null, cookSheet: false, confirmDel: null, confirmCfg: null, reorder: false, focusRow: null, lastPtr: ''
+    nutri: { busy: false, id: null, msg: '', review: null, pick: null, gram: null, gmsg: '', q: '', smsg: '', sbusy: false }, draft: null, editId: null, importTab: 'text', importText: '', linkUrl: '', linkMsg: '', linkBusy: false, aiBusy: false, aiMsg: '', reaiBusy: false, reaiMsg: '', reaiUndo: null, modal: null, cookDone: {}, cookFor: null, cookSheet: false, confirmDel: null, confirmCfg: null, reorder: false, focusRow: null, lastPtr: ''
   };
   var wakeLock = null;
 
@@ -1363,6 +1363,12 @@
         (d.shots ? shotPickHtml(d) : '') +
         (mode === 'import' ? '<button class="btn" data-act="i-back">' + (d.shots ? 'Back to the screenshots' : 'Back to the text') + '</button>' : '') + '</section>';
     }
+    if (mode === 'edit') {
+      left += '<section class="panel"><h2>Fix with AI</h2><p class="note">Reads ' + (d.original ? 'the saved original text' : 'the recipe as it is now') + ' again with AI and replaces the title, servings, time, ingredients and steps in this form. Photo, categories and tags stay. Nothing is saved until you tap Save recipe. The text goes to Google Gemini.</p>' +
+        (ui.reaiMsg ? '<p class="note warn">' + esc(ui.reaiMsg) + '</p>' : '') +
+        '<div class="actions"><button class="btn" data-act="i-reai"' + (ui.reaiBusy ? ' disabled' : '') + '>' + (ui.reaiBusy ? 'AI is reading...' : 'Re-read with AI') + '</button>' +
+        (ui.reaiUndo ? '<button class="btn" data-act="i-reundo">Undo AI changes</button>' : '') + '</div></section>';
+    }
     var catList = db.config.cats.slice();
     d.cat.forEach(function (c) { if (catList.indexOf(c) < 0) { catList.push(c); } });
     var catChips = catList.map(function (c) {
@@ -1959,7 +1965,7 @@
     if (nr.name !== 'edit' && ui.editId) { ui.draft = null; ui.editId = null; }
     if (nr.name === 'edit') {
       var er = byId(nr.id);
-      if (er && ui.editId !== nr.id) { ui.draft = draftFrom(er); ui.editId = nr.id; ui.reorder = false; ui.sreorder = false; ui.focusRow = null; }
+      if (er && ui.editId !== nr.id) { ui.draft = draftFrom(er); ui.editId = nr.id; ui.reaiUndo = null; ui.reaiMsg = ""; ui.reorder = false; ui.sreorder = false; ui.focusRow = null; }
     }
     cur = nr;
     document.getElementById('app').innerHTML = view(nr);
@@ -3142,6 +3148,33 @@
     if (act === 'photo-close') { photoUi.find = null; rerender(); return; }
     if (act === 'photo-search') { photoSearch(photoUi.find && photoUi.find.rid); return; }
     if (act === 'photo-use') { photoUse(id, +el.getAttribute('data-i')); return; }
+    if (act === 'i-reai' && ui.draft && ui.editId) {
+      if (ui.reaiBusy) { return; }
+      if (!sb || !cloud.user) { ui.reaiMsg = 'Sign in under Settings to use AI.'; rerender(); return; }
+      var zd0 = ui.draft;
+      var ztext = zd0.original || ((zd0.title || '') + '\n\nIngredients\n' + zd0.ingr.map(function (i) { return i.h != null ? '# ' + i.h : ((i.qty || '') + ' ' + (i.name || '')).trim(); }).join('\n') + '\n\nInstructions\n' + zd0.steps);
+      ui.reaiBusy = true; ui.reaiMsg = ''; rerender();
+      sb.functions.invoke(NUTRI_FN, { body: { text: ztext } }).then(function (res) {
+        ui.reaiBusy = false;
+        if (!ui.draft || ui.draft !== zd0) { return; }
+        if (res.error || !res.data || !res.data.recipe) {
+          return fnError(res.error).then(function (msg) { ui.reaiMsg = msg; rerender(); });
+        }
+        var zr = res.data.recipe;
+        var zn = linkDraft(zr, 'AI re-read', zd0.cat);
+        ui.reaiUndo = { title: zd0.title, servings: zd0.servings, cook: zd0.cook, ingr: zd0.ingr, steps: zd0.steps };
+        zd0.title = zn.title || zd0.title; zd0.servings = zn.servings; zd0.cook = zn.cook; zd0.ingr = zn.ingr; zd0.steps = zn.steps;
+        ui.reorder = false; ui.sreorder = false; ui.focusRow = null;
+        ui.reaiMsg = zr.unclear && zr.unclear.length ? 'Could not read clearly: ' + zr.unclear.join('; ') + '. Check these.' : '';
+        rerender();
+      });
+      return;
+    }
+    if (act === 'i-reundo' && ui.draft && ui.reaiUndo) {
+      var zu = ui.reaiUndo;
+      ui.draft.title = zu.title; ui.draft.servings = zu.servings; ui.draft.cook = zu.cook; ui.draft.ingr = zu.ingr; ui.draft.steps = zu.steps;
+      ui.reaiUndo = null; ui.reaiMsg = ''; rerender(); return;
+    }
     if (act === 'i-ai') {
       var zta = document.getElementById('paste');
       var ztx = zta ? zta.value : ui.importText;
