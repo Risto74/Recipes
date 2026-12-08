@@ -965,6 +965,46 @@
     plate: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.2"/><circle cx="12" cy="12" r="2.6"/><path d="M3.2 4.5v4.2c0 1 .8 1.6 1.6 1.6s1.6-.6 1.6-1.6V4.5M4.8 4.5v15M20.8 19.5v-15c-1.6 1-2.3 3.2-2.3 5.5v3h2.3"/></svg>'
   };
 
+  function planNutri(r) {
+    if (!hasNutri(r)) { return null; }
+    var c = calcNutrition(r);
+    if (!c.used) { return null; }
+    return { kcal: c.per.kcal || 0, net: Math.max(0, (c.per.carbs || 0) - (c.per.fiber || 0)), sug: c.per.sugars || 0, inc: c.gap.length > 0, fit: fitOf(r) };
+  }
+
+  function dayList(a) {
+    return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  }
+
+  function planSummary(days, planned) {
+    if (!planned) { return ''; }
+    var cnt = 0, kc = 0, nc = 0, sg = 0, fit = 0, chk = 0, ovr = 0;
+    var none = [], inc = [];
+    days.forEach(function (x, i) {
+      if (!x.r) { return; }
+      var n = x.n;
+      if (!n) { none.push(DAYNAMES[i]); return; }
+      cnt++; kc += n.kcal; nc += n.net; sg += n.sug;
+      if (n.inc) { inc.push(DAYNAMES[i]); }
+      if (n.fit) { if (n.fit.s === 'over') { ovr++; } else if (n.fit.s === 'check') { chk++; } else if (n.fit.s === 'fit') { fit++; } }
+    });
+    var h = '<div class="pnsum"><div class="pnh"><b>Nutrition, average per dinner</b><span>' + cnt + ' of ' + planned + ' counted</span></div>';
+    if (cnt) {
+      h += '<div class="pngrid"><div class="ncell"><b>' + Math.round(kc / cnt) + '</b><span>Calories</span></div>' +
+        '<div class="ncell"><b>' + fmtN('netcarbs', nc / cnt) + ' g</b><span>Net carbs</span></div>' +
+        '<div class="ncell"><b>' + fmtN('sugars', sg / cnt) + ' g</b><span>Sugars</span></div></div>';
+      if (hasRules()) {
+        h += '<div class="pnchips">' + (fit ? '<span class="fitl fit-fit">' + fit + ' fit</span>' : '') + (chk ? '<span class="fitl fit-check">' + chk + ' check</span>' : '') + (ovr ? '<span class="fitl fit-over">' + ovr + ' over</span>' : '') + '</div>';
+      }
+    }
+    var notes = [];
+    if (none.length) { notes.push(dayList(none) + (none.length > 1 ? ' have' : ' has') + ' no nutrition yet. ' + (none.length > 1 ? 'They are' : 'It is') + ' left out of the average.'); }
+    if (inc.length) { notes.push(dayList(inc) + (inc.length > 1 ? ' are' : ' is') + ' incomplete, so ' + (inc.length > 1 ? 'their numbers are' : 'its numbers are') + ' low.'); }
+    if (!cnt) { notes.push('Calculate nutrition on a planned recipe to see totals here.'); }
+    if (notes.length) { h += '<p class="note">' + esc(notes.join(' ')) + '</p>'; }
+    return h + '</div>';
+  }
+
   function planView() {
     var now = new Date();
     var mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + ui.weekOffset * 7);
@@ -977,7 +1017,7 @@
       var k = dkey(d);
       var r = db.plan[k] ? byId(db.plan[k]) : null;
       if (r) { planned++; mins += (r.prep || 0) + (r.cook || 0); }
-      days.push({ d: d, k: k, r: r });
+      days.push({ d: d, k: k, r: r, n: r ? planNutri(r) : null });
     }
     var end = days[6].d;
     var label = MONTHS[mon.getMonth()] + ' ' + mon.getDate() + ' – ' + (end.getMonth() !== mon.getMonth() ? MONTHS[end.getMonth()] + ' ' : '') + end.getDate();
@@ -989,11 +1029,13 @@
       '<a class="plbtn" href="#/shared" aria-label="Shared items">' + PLI.ov + '<span>Shared Items</span></a>' +
       '<div class="plread" role="status" aria-label="' + planned + ' of 7 dinners planned"><div class="r">' + PLI.plate + '<span class="v">' + planned + ' of 7</span></div><span>Dinners Planned</span></div></div></div>' +
       '<div class="ktime"><span class="kl">Total Cooking Time <small>(prep plus cook)</small></span><b class="kv">' + (mins ? Math.floor(mins / 60) + ' hr ' + (mins % 60) + ' min' : '—') + '</b></div>' +
+      planSummary(days, planned) +
       '<div class="week">' + days.map(function (x, i) {
         var inner;
         if (x.r) {
           inner = '<div class="slot"><a href="#/recipe/' + esc(x.r.id) + '" style="display:flex;flex-direction:column;flex:1"><div class="photo" aria-hidden="true" style="background:' + ph(x.r.id) + '">' +
-            esc(x.r.title.charAt(0).toUpperCase()) + imgTag(x.r) + '</div><div class="b"><div class="t">' + esc(x.r.title) + '</div><div class="meta">' + esc(timeText(x.r) || x.r.servings + ' servings') + '</div></div></a>' +
+            esc(x.r.title.charAt(0).toUpperCase()) + imgTag(x.r) + '</div><div class="b"><div class="t">' + esc(x.r.title) + '</div><div class="meta">' + esc(timeText(x.r) || x.r.servings + ' servings') + '</div>' +
+            (x.n ? '<div class="pnl">' + (x.n.inc ? '~' : '') + Math.round(x.n.kcal) + ' kcal · ' + fmtN('netcarbs', x.n.net) + ' g net carbs' + (x.n.inc ? ' · incomplete' : '') + '</div>' + (x.n.fit ? fitChip(x.r) : '') : '<div class="pnl pnl-none">No nutrition yet</div>') + '</div></a>' +
             '<button class="x" data-act="plan-clear" data-k="' + x.k + '" aria-label="Remove ' + esc(x.r.title) + ' from ' + DAYNAMES[i] + '"><span class="xt">Remove</span><span class="xi" aria-hidden="true">\u00D7</span></button></div>';
         } else {
           inner = '<button class="addslot" data-act="plan-add" data-k="' + x.k + '">+ Add dinner</button>';
