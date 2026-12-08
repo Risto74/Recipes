@@ -6,6 +6,7 @@
 // POST {"fdcIds": [123, 456]}      -> per 100 g nutrients for up to 20 foods in one request
 // POST {"shots": [{"d": base64, "m": "image/jpeg"}, ...]} -> recipe read from screenshots (needs GEMINI_API_KEY; optional GEMINI_MODEL)
 // POST {"names": ["all-purpose flour", "large eggs"]} -> best USDA match for each ingredient
+// POST {"text": "pasted recipe text"} -> recipe read from messy pasted text (needs GEMINI_API_KEY)
 // POST {"estimate": [{"n": "baby bok choy", "u": ""}]} -> typical grams of ONE unit of each (needs GEMINI_API_KEY)
 
 const ALLOWED_ORIGIN = 'https://risto74.github.io';
@@ -21,6 +22,13 @@ const SHOT_PROMPT = 'These images are screenshots of ONE recipe, in order (for e
   'Keep each step as one short sentence or two, in order, without step numbers. Keep amounts as shown, like "1 cup flour". ' +
   'Return only JSON with these keys: "title" (string, empty if not shown), "servings" (number or null), "minutes" (total minutes, number or null), ' +
   '"ingredients" (array of strings), "steps" (array of strings), "unclear" (array of short strings).';
+
+const TEXT_PROMPT = 'The text below is a recipe that was copied from a web page, a note or a message, so it may be messy: run-together words, ads, comments, ' +
+  'page menus, or ingredients and steps mixed together. Read only what the text says. Do not invent amounts, ingredients or steps. ' +
+  'Leave out ads, comments, navigation and unrelated text. If something is unclear or cut off, leave it out and describe it in "unclear". ' +
+  'Keep each step as one or two short sentences, in order, without step numbers. Keep amounts as written, like "1 cup flour". ' +
+  'Return only JSON with these keys: "title" (string, empty if not shown), "servings" (number or null), "minutes" (total minutes, number or null), ' +
+  '"ingredients" (array of strings), "steps" (array of strings), "unclear" (array of short strings).\n\nTEXT:\n';
 
 function cleanShotRecipe(o: any) {
   if (!o || typeof o !== 'object') return null;
@@ -440,9 +448,11 @@ Deno.serve(async (req: Request) => {
   let saveId = 0;
   let saveRid = '';
   let shots: any[] = [];
+  let ptext = '';
   let branded = false;
   try {
     const b = await req.json();
+    if (typeof b.text === 'string') ptext = b.text.trim().slice(0, 20000);
     if (Array.isArray(b.shots)) shots = b.shots.slice(0, 8);
     q = String(b.q || '').trim().slice(0, 120);
     branded = b.branded === true;
@@ -491,6 +501,34 @@ Deno.serve(async (req: Request) => {
     } catch (e) {
       if (e && (e as any).name === 'AbortError') return reply({ error: 'Reading the screenshots took too long. Try fewer images.' }, 504);
       return reply({ error: 'Could not read the screenshots. Try again.' }, 502);
+    } finally { clearTimeout(to); }
+  }
+  if (ptext) {
+    const gk = Deno.env.get('GEMINI_API_KEY');
+    if (!gk) return reply({ error: 'Reading text with AI is not set up yet (Gemini key missing on the server).' }, 500);
+    const model = (Deno.env.get('GEMINI_MODEL') || 'gemini-3.6-flash').replace(/[^A-Za-z0-9._-]/g, '');
+    const ac = new AbortController();
+    const to = setTimeout(() => ac.abort(), 40000);
+    try {
+      const gr = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gk },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: TEXT_PROMPT + ptext }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }),
+        signal: ac.signal,
+      });
+      if (gr.status === 429) return reply({ error: 'The reading service is busy or the free limit was reached. Try again later.' }, 429);
+      if (!gr.ok) return reply({ error: 'The reading service answered with an error (' + gr.status + ').' }, 502);
+      const gj = await gr.json();
+      const cand = gj && Array.isArray(gj.candidates) ? gj.candidates[0] : null;
+      const txt = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts.map((x: any) => String(x.text || '')).join('') : '';
+      let obj: any = null;
+      try { obj = JSON.parse(txt.replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim()); } catch (_e) { obj = null; }
+      const rec = cleanShotRecipe(obj);
+      if (!rec) return reply({ error: 'No recipe could be found in that text.' }, 422);
+      return reply({ recipe: rec });
+    } catch (e) {
+      if (e && (e as any).name === 'AbortError') return reply({ error: 'Reading the text took too long. Try a shorter text.' }, 504);
+      return reply({ error: 'Could not read the text. Try again.' }, 502);
     } finally { clearTimeout(to); }
   }
   if (est.length) {

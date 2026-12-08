@@ -471,7 +471,7 @@
 
   var ui = {
     fCat: 'All', fCuisine: 'All', fTag: 'All', q: '', servings: {}, weekOffset: 0, step: 0, tpick: {}, timer: null, tick: null,
-    nutri: { busy: false, id: null, msg: '', review: null, pick: null, gram: null, gmsg: '', q: '', smsg: '', sbusy: false }, draft: null, editId: null, importTab: 'text', importText: '', linkUrl: '', linkMsg: '', linkBusy: false, modal: null, cookDone: {}, cookFor: null, cookSheet: false, confirmDel: null, confirmCfg: null, reorder: false, focusRow: null, lastPtr: ''
+    nutri: { busy: false, id: null, msg: '', review: null, pick: null, gram: null, gmsg: '', q: '', smsg: '', sbusy: false }, draft: null, editId: null, importTab: 'text', importText: '', linkUrl: '', linkMsg: '', linkBusy: false, aiBusy: false, aiMsg: '', modal: null, cookDone: {}, cookFor: null, cookSheet: false, confirmDel: null, confirmCfg: null, reorder: false, focusRow: null, lastPtr: ''
   };
   var wakeLock = null;
 
@@ -1169,7 +1169,10 @@
     } else if (!ui.draft) {
       body = '<div class="panel"><h2>Paste a recipe</h2><p class="note">Paste from Google Keep or a web page. Nothing is saved until you check it on the next screen.</p>' +
         '<label for="paste" class="lab">Recipe text</label><textarea id="paste" class="paste" data-field="importText">' + esc(ui.importText) + '</textarea>' +
-        '<button class="btn primary big" data-act="i-read">Read this recipe</button></div>';
+        (ui.aiMsg ? '<p class="note warn">' + esc(ui.aiMsg) + '</p>' : '') +
+        '<div class="actions"><button class="btn primary big" data-act="i-read"' + (ui.aiBusy ? ' disabled' : '') + '>Read this recipe</button>' +
+        '<button class="btn big" data-act="i-ai"' + (ui.aiBusy ? ' disabled' : '') + '>' + (ui.aiBusy ? 'AI is reading...' : 'Read with AI') + '</button></div>' +
+        '<p class="note">Read with AI sends this text to Google Gemini. Use it when the normal reader gets the recipe wrong. You still check the result before anything is saved.</p></div>';
     } else {
       body = draftHtml('import');
     }
@@ -1355,7 +1358,7 @@
       left = '<section class="panel"><h2>Tips</h2><p class="note">Use the headings to split ingredients and steps into groups, like "For the sauce". Each step is its own card, and you can turn a step into a heading from its three dots. Times in a step, like "bake 25 minutes", become timers in cooking mode.</p></section>';
     } else {
       left = '<section class="panel"><h2>' + (d.shots ? 'What was read from the screenshots' : (d.src ? 'What was read from the link' : 'What you pasted')) + '</h2><p class="note">Kept with the recipe.</p>' +
-        (d.shots && d.unclear && d.unclear.length ? '<p class="note warn">Could not read clearly: ' + esc(d.unclear.join('; ')) + '. Check the amounts and steps against your screenshots.</p>' : '') +
+        ((d.shots || d.ai) && d.unclear && d.unclear.length ? '<p class="note warn">Could not read clearly: ' + esc(d.unclear.join('; ')) + '. Check the amounts and steps against your ' + (d.ai ? 'text' : 'screenshots') + '.</p>' : '') +
         '<div class="orig">' + esc(d.original) + '</div>' +
         (d.shots ? shotPickHtml(d) : '') +
         (mode === 'import' ? '<button class="btn" data-act="i-back">' + (d.shots ? 'Back to the screenshots' : 'Back to the text') + '</button>' : '') + '</section>';
@@ -3139,6 +3142,29 @@
     if (act === 'photo-close') { photoUi.find = null; rerender(); return; }
     if (act === 'photo-search') { photoSearch(photoUi.find && photoUi.find.rid); return; }
     if (act === 'photo-use') { photoUse(id, +el.getAttribute('data-i')); return; }
+    if (act === 'i-ai') {
+      var zta = document.getElementById('paste');
+      var ztx = zta ? zta.value : ui.importText;
+      ui.importText = ztx;
+      if (!ztx.trim()) { ui.aiMsg = 'Paste the recipe text first.'; rerender(); return; }
+      if (!sb || !cloud.user) { ui.aiMsg = 'Sign in under Settings to use Read with AI.'; rerender(); return; }
+      if (ui.aiBusy) { return; }
+      ui.aiBusy = true; ui.aiMsg = ''; rerender();
+      sb.functions.invoke(NUTRI_FN, { body: { text: ztx } }).then(function (res) {
+        ui.aiBusy = false;
+        if (res.error || !res.data || !res.data.recipe) {
+          return fnError(res.error).then(function (msg) { ui.aiMsg = msg; rerender(); });
+        }
+        var zrec = res.data.recipe;
+        ui.reorder = false; ui.sreorder = false; ui.focusRow = null;
+        var zd = linkDraft(zrec, 'AI reading of pasted text', (ui.draft && ui.draft.cat) || []);
+        zd.src = ''; zd.img = ''; zd.pick = null; zd.unclear = zrec.unclear || []; zd.ai = true;
+        zd.original = ztx;
+        ui.draft = zd;
+        rerender();
+      });
+      return;
+    }
     if (act === 'i-link') {
       var lu = document.getElementById('linkurl');
       var url = (lu ? lu.value : ui.linkUrl).trim();
